@@ -125,7 +125,6 @@ export function sendLetter({
   correspondenceId,
   content,
   style,
-  music = null,
   replyToId = null,
   photo = null,
   delivery = 'instant',
@@ -139,7 +138,7 @@ export function sendLetter({
     p_closing: content.closing || '',
     p_signature: content.signature || '',
     p_style: style,
-    p_music: music,
+    p_music: null,
     p_reply_to_id: replyToId,
     p_photo: photo ? { path: photo.path, width: photo.width, height: photo.height } : null,
     p_delivery: delivery,
@@ -165,7 +164,7 @@ export async function fetchDraft(correspondenceId, userId) {
   return rows[0] || null;
 }
 
-export function saveDraft({ correspondenceId, userId, content, style, replyToId, photo, music, delivery, lifespan, updatedAt }) {
+export function saveDraft({ correspondenceId, userId, content, style, replyToId, photo, delivery, lifespan, updatedAt }) {
   return table(
     supabase.from('drafts').upsert({
       correspondence_id: correspondenceId,
@@ -174,7 +173,6 @@ export function saveDraft({ correspondenceId, userId, content, style, replyToId,
       style,
       reply_to_id: replyToId || null,
       photo: photo ? { path: photo.path, width: photo.width, height: photo.height } : null,
-      music: music || null,
       delivery: delivery || 'instant',
       lifespan: lifespan || { mode: 'forever' },
       updated_at: updatedAt,

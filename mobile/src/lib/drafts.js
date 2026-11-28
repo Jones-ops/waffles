@@ -14,14 +14,13 @@ function normalize(draft) {
     style: { ...DEFAULT_STYLE, ...(draft?.style || {}) },
     replyToId: draft?.replyToId ?? draft?.reply_to_id ?? null,
     photo: draft?.photo ?? null,
-    music: draft?.music ?? null,
     delivery: draft?.delivery ?? 'instant',
     lifespan: draft?.lifespan ?? { mode: 'forever' },
     updatedAt: draft?.updatedAt ?? draft?.updated_at ?? null,
   };
 }
 
-const isEmpty = (d) => !d.content.body.trim() && !d.content.greeting.trim() && !d.content.closing.trim() && !d.photo && !d.music;
+const isEmpty = (d) => !d.content.body.trim() && !d.content.greeting.trim() && !d.content.closing.trim() && !d.photo;
 
 /**
  * Draft state for the composer.

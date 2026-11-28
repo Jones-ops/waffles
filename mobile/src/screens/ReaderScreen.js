@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 import * as ScreenCapture from 'expo-screen-capture';
-import { useIsFocused } from '@react-navigation/native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, {
@@ -26,12 +25,10 @@ import {
   WaxSeal,
   PaperNote,
   Polaroid,
-  RecordPlayer,
   Disintegrate,
   useLetterPages,
   useRevealFor,
 } from '../components';
-import { usePrefs } from '../store/prefs';
 import { colors, fonts, springs } from '../theme/tokens';
 import { paperFor } from '../theme/stationery';
 import { deleteLetter, finishReading, getLetter, markLetterRead, setLetterFavorite, setLetterKept } from '../lib/api';
@@ -108,8 +105,6 @@ function ReaderContent({ letter, correspondenceId, navigation }) {
   const { pages, metrics, paperWidth } = useLetterPages(letter);
   // The sender's chosen reveal, played for the recipient (not for the sender re-reading their own letter).
   const reveal = useRevealFor(letter.style, !letter.isMine);
-  const focused = useIsFocused();
-  const autoplaySongs = usePrefs((p) => p.autoplaySongs);
 
   // Decide once, from the state the letter was in when it arrived:
   // unread → the full envelope opening; already read → a quick seal-pop.
@@ -284,17 +279,6 @@ function ReaderContent({ letter, correspondenceId, navigation }) {
             </Text>
           )}
 
-          {letter.music && (
-            <View style={styles.player}>
-              <RecordPlayer
-                music={letter.music}
-                width={paperWidth}
-                active={focused && phase !== 'opening'}
-                autoPlay={autoplaySongs}
-              />
-            </View>
-          )}
-
           <View style={styles.actions}>
             {!letter.isMine && (
               <BrassButton
@@ -404,7 +388,6 @@ const styles = StyleSheet.create({
   sealOverlay: { position: 'absolute', top: 120, left: 0, right: 0, alignItems: 'center', zIndex: 5 },
   photo: { alignItems: 'flex-end', paddingRight: 24, marginBottom: -40, marginTop: 4, zIndex: 3, elevation: 10 },
   fadeNote: { textAlign: 'center', marginTop: 12, marginHorizontal: 24, fontFamily: fonts.bodyItalic, fontSize: 14, lineHeight: 20, color: colors.textOnWoodMuted },
-  player: { alignItems: 'center', marginTop: 20 },
   actions: { paddingHorizontal: 24, marginTop: 20 },
   action: { marginBottom: 12 },
   row: { flexDirection: 'row', justifyContent: 'center' },

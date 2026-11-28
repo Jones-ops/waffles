@@ -19,7 +19,7 @@ function hashId(id) {
 /**
  * A kraft envelope in the mailbox: sender in handwriting, postmark with the
  * date, wax seal (whole = unread, cracked = read; black = will fade), a vinyl
- * badge for music, an hourglass for fading letters and a ribbon for favourites.
+ * badge for photos, an hourglass for fading letters and a ribbon for favourites.
  * Lifts with a bigger shadow while touched.
  */
 function EnvelopeImpl({ letter, onPress, onLongPress }) {
@@ -49,7 +49,6 @@ function EnvelopeImpl({ letter, onPress, onLongPress }) {
     arrives ? `scheduled, ${arrives.toLowerCase()}` : null,
     unread ? 'unread' : letter.isMine ? (letter.isRead ? 'read by them' : 'not yet opened by them') : 'read',
     letter.hasPhoto ? 'with a photo' : null,
-    letter.hasMusic ? 'with a song' : null,
     letter.willFade ? 'will fade away' : null,
     letter.isFavorite ? 'favourite' : null,
   ]
@@ -136,11 +135,6 @@ function EnvelopeImpl({ letter, onPress, onLongPress }) {
             {letter.hasPhoto && (
               <View style={[styles.badge, styles.badgeDark]}>
                 <Text style={styles.badgeText}>📷</Text>
-              </View>
-            )}
-            {letter.hasMusic && (
-              <View style={styles.badge}>
-                <Text style={styles.badgeText}>🎵</Text>
               </View>
             )}
             {letter.willFade && (

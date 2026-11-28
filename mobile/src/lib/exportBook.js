@@ -98,7 +98,6 @@ async function letterHtml(letter) {
       ${closing ? `<p class="right">${closing}</p>` : ''}
       ${signature ? `<p class="right" style="font-family:'${sig.family}';font-size:${Math.round(size * 1.15)}px">${signature}</p>` : ''}
     </div>
-    ${letter.music ? `<div class="song">♪ ${esc(letter.music.title)} — ${esc(letter.music.artist)} <span>(Spotify)</span></div>` : ''}
   </section>`;
 }
 
@@ -124,8 +123,6 @@ body { margin: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; 
 .right { text-align: right; }
 .w { display: inline-block; }
 .photo { float: right; width: 120pt; margin: 0 0 10pt 12pt; padding: 6pt 6pt 18pt; background: #FBF8F1; transform: rotate(3deg); box-shadow: 2pt 3pt 6pt rgba(0,0,0,0.25); }
-.song { position: absolute; bottom: 22pt; left: 30pt; right: 30pt; font-family: 'Lora-Italic'; font-size: 9pt; color: #4A3A2A; }
-.song span { color: #1DB954; }
 </style></head><body>
 ${cover || ''}
 ${sections.join('\n')}

@@ -26,8 +26,6 @@ import {
   OrbitLoader,
   Polaroid,
   SealAndSend,
-  SongCard,
-  SongCrate,
   useRevealFor,
   PostageDrawer,
   describePostage,
@@ -62,7 +60,6 @@ export function ComposerScreen({ route, navigation }) {
   // One id per letter: a retry (or the offline outbox) can never post it twice.
   const clientId = useRef(Crypto.randomUUID());
   const [upload, setUpload] = useState(null); // { localUri } while a photo uploads
-  const [crateOpen, setCrateOpen] = useState(false);
   const [postageOpen, setPostageOpen] = useState(false);
 
   const { draft, update, flush, discard } = useDraft({
@@ -97,7 +94,6 @@ export function ComposerScreen({ route, navigation }) {
         style: draft.style,
         replyToId: draft.replyToId,
         photo: draft.photo,
-        music: draft.music,
         delivery: draft.delivery,
         lifespan: draft.lifespan,
         clientId: clientId.current,
@@ -121,7 +117,6 @@ export function ComposerScreen({ route, navigation }) {
             style: draft.style,
             replyToId: draft.replyToId,
             photo: draft.photo,
-            music: draft.music,
             delivery: draft.delivery,
             lifespan: draft.lifespan,
           },
@@ -292,11 +287,6 @@ export function ComposerScreen({ route, navigation }) {
               </View>
             )}
           </View>
-          {draft.music ? (
-            <SongCard music={draft.music} onChange={() => setCrateOpen(true)} onRemove={() => update({ music: null })} />
-          ) : (
-            <BrassButton title="Add a song" icon="🎵" variant="leather" size="sm" onPress={() => setCrateOpen(true)} style={styles.addSong} />
-          )}
           <BrassButton
             title={describePostage(draft.delivery, draft.lifespan)}
             icon={disappearing ? '⏳' : '✉'}
@@ -331,16 +321,6 @@ export function ComposerScreen({ route, navigation }) {
           />
         </View>
       </KeyboardAvoidingView>
-
-      <SongCrate
-        visible={crateOpen}
-        initial={draft.music}
-        onClose={() => setCrateOpen(false)}
-        onPick={(music) => {
-          update({ music });
-          setCrateOpen(false);
-        }}
-      />
 
       <PostageDrawer
         visible={postageOpen}
@@ -410,8 +390,7 @@ const styles = StyleSheet.create({
   right: { textAlign: 'right' },
   photo: { position: 'absolute', top: -14, right: -6 },
   previewPhoto: { alignItems: 'flex-end', paddingRight: 24, marginBottom: -36, zIndex: 3 },
-  addSong: { marginTop: 16 },
-  postage: { marginTop: 12 },
+  postage: { marginTop: 16 },
   meta: { marginTop: 14, fontFamily: fonts.bodyItalic, fontSize: 13, color: colors.textOnWoodMuted },
   bar: {
     flexDirection: 'row',

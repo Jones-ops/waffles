@@ -10,9 +10,8 @@ const KEY = 'waffles:prefs';
  *   haptics       vibration feedback
  *   reduceMotion  calmer animations even if the OS setting is off
  *   theme         'system' | 'day' | 'candlelight'
- *   autoplaySongs play a letter's song when it opens
  */
-const DEFAULTS = { autoplaySongs: true, sounds: false, haptics: true, reduceMotion: false, theme: 'system' };
+const DEFAULTS = { sounds: false, haptics: true, reduceMotion: false, theme: 'system' };
 
 export const usePrefs = create((set, get) => ({
   ...DEFAULTS,

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { WoodDesk, ScreenHeader, PaperSheet, BrassButton, BrassToggle, RuledInput, SpotifyMark } from '../components';
+import { WoodDesk, ScreenHeader, PaperSheet, BrassButton, BrassToggle, RuledInput } from '../components';
 import { colors, fonts } from '../theme/tokens';
 import { deleteAccount, listCorrespondences, signOut, updateProfile } from '../lib/api';
 import { exportCorrespondenceBook } from '../lib/exportBook';
@@ -10,7 +10,6 @@ import { keys } from '../lib/queryClient';
 import { haptics } from '../lib/haptics';
 import { registerForPush, unregisterPush } from '../lib/push';
 import { supabase } from '../lib/supabase';
-import { connectSpotify, disconnectSpotify, remoteSupported, useSpotify } from '../lib/spotifyRemote';
 import { useAuth } from '../store/auth';
 import { usePrefs } from '../store/prefs';
 import { toast } from '../store/toast';
@@ -21,16 +20,15 @@ const THEMES = [
   { id: 'candlelight', label: 'Candlelight' },
 ];
 
-/** Settings: profile, music, notifications, feel, look, export, account. */
+/** Settings: profile, notifications, feel, look, export, account. */
 export function SettingsScreen({ navigation }) {
   const insets = useSafeAreaInsets();
   const qc = useQueryClient();
   const user = useAuth((s) => s.user);
   const profile = useAuth((s) => s.profile);
   const loadProfile = useAuth((s) => s.loadProfile);
-  const spotify = useSpotify();
   const prefs = usePrefs();
-  const { autoplaySongs, setPref } = prefs;
+  const { setPref } = prefs;
   const desk = useQuery({ queryKey: keys.desk, queryFn: listCorrespondences });
   const [exportingId, setExportingId] = useState(null);
   const [deleting, setDeleting] = useState(false);
@@ -59,7 +57,7 @@ export function SettingsScreen({ navigation }) {
   const confirmDelete = () =>
     Alert.alert(
       'Delete your account?',
-      'Your profile, drafts and Spotify connection are removed, and you leave every correspondence. The other person keeps the letters you sent them. This can’t be undone.',
+      'Your profile and drafts are removed, and you leave every correspondence. The other person keeps the letters you sent them. This can’t be undone.',
       [
         { text: 'Keep my account', style: 'cancel' },
         {
@@ -78,7 +76,6 @@ export function SettingsScreen({ navigation }) {
     setDeleting(true);
     try {
       await deleteAccount();
-      await disconnectSpotify();
       await signOut();
       qc.clear();
     } catch (err) {
@@ -89,7 +86,6 @@ export function SettingsScreen({ navigation }) {
   const [name, setName] = useState(profile?.name || '');
   const [saving, setSaving] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
-  const [connecting, setConnecting] = useState(false);
   const notificationsOn = profile?.settings?.notifications !== false;
 
   const setNotifications = async (on) => {
@@ -122,35 +118,12 @@ export function SettingsScreen({ navigation }) {
     toast('Name updated', 'success', 1800);
   };
 
-  const connect = async () => {
-    setConnecting(true);
-    try {
-      const result = await connectSpotify();
-      if (result) {
-        toast(result.premium === false ? 'Connected. Full songs need Premium; others play as previews.' : 'Spotify connected', 'success');
-      }
-    } catch (err) {
-      toast(err.message, 'error');
-    } finally {
-      setConnecting(false);
-    }
-  };
-
   const logOut = async () => {
     setSigningOut(true);
     await unregisterPush(user.id);
-    await disconnectSpotify();
     await signOut();
     qc.clear();
   };
-
-  const connected = spotify.status === 'connected';
-  const supported = remoteSupported();
-  let spotifyText;
-  if (!supported) spotifyText = 'Songs play as Spotify previews. Full-song playback needs this build to be set up with a Spotify Client ID.';
-  else if (!connected) spotifyText = 'Connect Spotify to play the full song in letters (Spotify Premium and the Spotify app). Otherwise songs play as previews.';
-  else if (spotify.premium === false) spotifyText = `Connected${spotify.displayName ? ` as ${spotify.displayName}` : ''}. Your account isn’t Premium, so songs play as previews.`;
-  else spotifyText = `Connected${spotify.displayName ? ` as ${spotify.displayName}` : ''}. Songs play in full through the Spotify app.`;
 
   return (
     <WoodDesk>
@@ -169,25 +142,6 @@ export function SettingsScreen({ navigation }) {
               disabled={!name.trim() || name.trim() === profile?.name}
               style={styles.save}
             />
-          </View>
-        </PaperSheet>
-
-        <PaperSheet paper="lined" style={[styles.sheet, styles.gap]}>
-          <View style={styles.inner}>
-            <View style={styles.row}>
-              <Text style={[styles.heading, styles.flex]}>Music</Text>
-              <SpotifyMark size={18} labelColor={colors.textOnPaper} />
-            </View>
-            <Text style={styles.body}>{spotifyText}</Text>
-            {supported &&
-              (connected ? (
-                <BrassButton title="Disconnect Spotify" variant="leather" size="sm" onPress={disconnectSpotify} style={styles.save} />
-              ) : (
-                <BrassButton title="Connect Spotify" size="sm" onPress={connect} loading={connecting} style={styles.save} />
-              ))}
-            <View style={styles.toggle}>
-              <BrassToggle value={autoplaySongs} onValueChange={(v) => setPref('autoplaySongs', v)} label="Play songs when a letter opens" />
-            </View>
           </View>
         </PaperSheet>
 

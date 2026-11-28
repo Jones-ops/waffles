@@ -449,15 +449,10 @@
     }
   },
 
-  // Edge Functions. spotify-search requires a signed-in user (default).
-  // spotify-token is called by the Spotify SDK itself during sign-in, which
-  // can't send a Supabase JWT, so JWT verification is off for it.
+  // Edge Functions. delete-account requires a signed-in user (default).
   // cleanup-photos is called by the database's scheduled job with a shared
   // secret header (x-cron-secret), which the function checks itself.
   "functions": {
-    "spotify-token": {
-      "verify_jwt": false
-    },
     "cleanup-photos": {
       "verify_jwt": false
     }

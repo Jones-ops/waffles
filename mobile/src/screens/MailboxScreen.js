@@ -38,7 +38,6 @@ const FILTERS = [
   { id: 'all', label: 'All' },
   { id: 'unread', label: 'Unread' },
   { id: 'favorites', label: 'Favourites' },
-  { id: 'music', label: 'With music' },
 ];
 
 function useDebounced(value, ms) {

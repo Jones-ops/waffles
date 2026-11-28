@@ -28,15 +28,9 @@ Product spec: [SPEC.md](SPEC.md). The backend is Supabase instead of the spec's 
 
 With reduced motion on, the opening and sealing animations become fades, and pages swipe instead of curling.
 
-**Built: Spotify (step 3)**
-- **Record crate:** "Add a song 🎵" in the composer opens a search through the `spotify-search` Edge Function. It uses Spotify's Client Credentials, with the app token cached on the server, so the client secret never ships in the app. Results show as album sleeves with skeleton loading.
-- **Start point and loop:** a song's detail drawer has a preview player, a start-time slider with a "start where it's playing" shortcut, and a loop toggle. Letters store only metadata, never audio.
-- **Turntable in the reader:** the album art is the label, it spins at 33⅓ rpm, and the tonearm drops on play and lifts on pause. Music starts once the letter has opened and stops when you leave it. A setting in Settings turns auto-play off.
-- **Full songs:** with Premium, the Spotify app and Spotify connected in Settings, the full track plays through the Spotify app via App Remote (`@wwdrew/expo-spotify-sdk`), from the chosen start and looping if asked. Sign-in uses the `spotify-token` Edge Function as its token swap server.
-- **Everyone else:** Spotify's Embed player plays a 30-second preview, or the full song if the reader is signed in to Spotify on the web. An "Open Spotify" link deep-links to the track.
-- **Album art:** the database only accepts art from Spotify's image CDN, so a letter can't make the reader's phone load an arbitrary URL.
+**Removed: Spotify (step 3)**
 
-**Limits:** neither Spotify API offers volume control, so music starts right after the letter opens rather than fading in, and auto-play can be turned off instead. Previews are fixed 30-second clips, so a start point later than the clip only applies to full playback.
+Song attachments (Spotify search, the record player and playback) were built in step 3 and later removed from the app. The database still has the unused, validated song-metadata column, so no data was dropped. Nothing in the app reads or writes it.
 
 **Built: Delivery and lifespan (step 4)**
 - **Postage:** the composer's postage drawer sets when a letter arrives and how long it lasts.
@@ -45,7 +39,7 @@ With reduced motion on, the opening and sealing animations become fades, and pag
 - **Scheduled delivery:** a `pg_cron` job runs every minute. It releases due letters and fades expired ones. Until delivery, the recipient can't see the letter at all, and the sender sees "Arrives Sat 8:00" on the envelope.
 - **Push notifications:** "A letter from ___ has arrived ✉️" is sent by a database trigger the moment a letter is delivered, through `pg_net` and Expo's push service. Tapping the notification opens the letter. In-app, the pinned-note toast announces it instead. A Settings toggle turns notifications off.
 - **Disappearing letters:** sealed in black wax, can't be kept, and screenshots or recordings are blocked while one is open (`expo-screen-capture`). The app explains that photos taken with another device can't be prevented.
-  - **Read once:** the letter crumbles to dust when the reader closes it. The words, song and photo are then removed from the database for both people. A 15-minute grace period covers an app that closes mid-read.
+  - **Read once:** the letter crumbles to dust when the reader closes it. The words and photo are then removed from the database for both people. A 15-minute grace period covers an app that closes mid-read.
 - **Burning:** either person can burn a letter, which deletes it, unless it was kept. It burns in from the edges with an ember rim.
 - **Photo cleanup:** photos from faded or burned letters, and photos left in abandoned drafts after 3 days, are removed by the `cleanup-photos` Edge Function. The scheduled job calls it with a secret kept in Supabase Vault.
 
@@ -163,28 +157,19 @@ The sound effects are synthesized too, with no dependencies. To regenerate them:
 
 ```bash
 cd supabase/tests/pglite && npm install && npm test   # schema, RLS and functions in Postgres (PGlite, no Docker)
-node --test supabase/functions/_shared/                # Edge Function logic (Spotify, cleanup, account deletion)
+node --test supabase/functions/_shared/                # Edge Function logic (cleanup, account deletion)
 cd mobile && npm test                                  # handwriting layout and pagination
 ```
 
 The database tests run the real migration and seed against Postgres compiled to WebAssembly. A small stand-in plays the part of Supabase's `auth` schema and roles. The tests act as different signed-in users to check the visibility rules and every function.
 
-## Spotify setup
+## Edge Functions setup
 
-**1. Register the app** at developer.spotify.com/dashboard. Tick "Web API", "iOS" and "Android" under the APIs used, then fill in:
-- **Redirect URI:** `waffles://spotify-callback`
-- **Android package:** `com.waffles.app`. For the SHA-1 fingerprint of your signing key, run `npx eas-cli credentials` (EAS builds) or `./gradlew signingReport` in `android/` (local builds).
-- **iOS bundle ID:** `com.waffles.app`
-
-In development mode, Spotify only lets accounts you add under "Users Management" sign in. Add both of your accounts there.
-
-**2. Deploy the Edge Functions** with their secrets. The client secret lives only here.
+Deploy the two Edge Functions with their secret:
 ```bash
 npx supabase login                                   # once; opens the browser
-cp supabase/functions/.env.example supabase/functions/.env   # fill in client ID and secret
+cp supabase/functions/.env.example supabase/functions/.env   # then set CRON_SECRET
 npx supabase secrets set --env-file supabase/functions/.env --project-ref <project-ref>
-npx supabase functions deploy spotify-search --project-ref <project-ref>
-npx supabase functions deploy spotify-token --project-ref <project-ref> --no-verify-jwt
 npx supabase functions deploy cleanup-photos --project-ref <project-ref> --no-verify-jwt
 npx supabase functions deploy delete-account --project-ref <project-ref>
 ```
@@ -195,9 +180,7 @@ select vault.create_secret('https://<project-ref>.supabase.co/functions/v1', 'wa
 select vault.create_secret('<the CRON_SECRET value>', 'waffles_cron_secret');
 ```
 
-**3. Give the app the Client ID** (it's public). Set `EXPO_PUBLIC_SPOTIFY_CLIENT_ID` in `mobile/.env`, then make a new development build. Without it, songs still work as embed previews.
-
-**Tests:** `node --test supabase/functions/_shared/` runs the Edge Function logic against a mocked Spotify. It covers token caching, retry, validation, and that only the swap server ever sees the secret.
+**Tests:** `node --test supabase/functions/_shared/` runs the Edge Function logic: the cleanup secret check and batching, and that account deletion only ever deletes the caller.
 
 Change `com.waffles.app` in [mobile/app.json](mobile/app.json) to an ID you own before your first store build.
 
@@ -228,14 +211,13 @@ mobile/
   src/components/             BrassButton, PaperSheet, Envelope, WaxSeal, OrbitLoader, PageCurl,
                               SkeletonEnvelope, SkeletonLetter, DrawerSheet, Polaroid, …
   src/components/envelope/    TriFold, envelope layers, LetterOpening, SealAndSend
-  src/components/music/       RecordPlayer, SongCrate, SongCard, SpotifyEmbed, SpotifyMark
   src/screens/                Launch, Welcome, Auth, Desk, Pairing, Mailbox, Reader, Composer, Settings
   src/lib/                    supabase client, api, drafts autosave, realtime, handwriting layout
   src/theme/                  design tokens, fonts, stationery catalogue
   assets/icon-src/            editable SVG sources for the app icon
 tools/textures/              procedural texture generator (sharp)
 supabase/
-  functions/                  spotify-search, spotify-token (Edge Functions) + shared logic and tests
+  functions/                  cleanup-photos, delete-account (Edge Functions) + shared logic and tests
   migrations/                 schema, RLS policies, functions, photo storage
   seed.sql                    demo users and letters
   tests/pglite/               database tests

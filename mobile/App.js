@@ -16,7 +16,6 @@ import { colors } from './src/theme/tokens';
 import { queryClient } from './src/lib/queryClient';
 import { startAuthListener, useAuth } from './src/store/auth';
 import { usePrefs } from './src/store/prefs';
-import { loadSpotifyState } from './src/lib/spotifyRemote';
 import * as Notifications from 'expo-notifications';
 import { joinCodeFromUrl, usePendingJoin, usePendingLetter } from './src/store/pending';
 import { letterFromNotification } from './src/lib/push';
@@ -50,7 +49,6 @@ export default function App() {
   useEffect(() => {
     startAuthListener();
     usePrefs.getState().load();
-    loadSpotifyState();
     // Preload textures while the lamp clicks on, so surfaces never pop in.
     Asset.loadAsync(Object.values(textures))
       .catch(() => {})

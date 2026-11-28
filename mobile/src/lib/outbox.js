@@ -35,7 +35,6 @@ async function restoreDraft(item) {
     JSON.stringify({
       content: l.content,
       style: l.style,
-      music: l.music || null,
       photo: l.photo || null,
       replyToId: l.replyToId || null,
       delivery: l.delivery || 'instant',
