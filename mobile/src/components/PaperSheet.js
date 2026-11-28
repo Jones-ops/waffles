@@ -4,10 +4,11 @@ import Svg, { Defs, RadialGradient, Stop, Rect, Line, Path, Circle } from 'react
 import { radius, shadows } from '../theme/tokens';
 import { paperFor } from '../theme/stationery';
 import { mulberry32 } from '../lib/handwriting';
+import { Texture } from './Texture';
 
 /**
  * A sheet of paper. Draws rules for lined/grid paper, edge ageing for
- * parchment/aged, a torn bottom edge for "aged", and faint fibres.
+ * parchment/aged, a torn bottom edge for "aged", and a tiled paper-grain texture.
  *
  * ruleTop / lineHeight line the rules up with handwritten lines.
  */
@@ -24,18 +25,6 @@ function PaperSheetImpl({
   const spec = paperFor(paper);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const { w, h } = size;
-
-  const fibres = useMemo(() => {
-    if (!w || !h) return [];
-    const rand = mulberry32(31);
-    return Array.from({ length: 26 }, () => ({
-      x: rand() * w,
-      y: rand() * h,
-      len: 4 + rand() * 10,
-      angle: rand() * Math.PI,
-      o: 0.05 + rand() * 0.08,
-    }));
-  }, [w, h]);
 
   const tornPath = useMemo(() => {
     if (!spec.torn || !w || !h) return null;
@@ -65,6 +54,7 @@ function PaperSheetImpl({
       accessible={accessible}
       accessibilityLabel={accessibilityLabel}
     >
+      <Texture name="paperGrain" opacity={0.75} style={styles.grain} />
       {w > 0 && (
         <Svg style={StyleSheet.absoluteFill} width={w} height={h} pointerEvents="none">
           <Defs>
@@ -80,18 +70,6 @@ function PaperSheetImpl({
           {tornPath ? <Path d={tornPath} fill={spec.color} /> : null}
           <Rect x="0" y="0" width={w} height={h} fill="url(#edge)" />
           <Rect x="0" y="0" width={w} height={h} fill="url(#light)" />
-          {fibres.map((f, i) => (
-            <Line
-              key={i}
-              x1={f.x}
-              y1={f.y}
-              x2={f.x + Math.cos(f.angle) * f.len}
-              y2={f.y + Math.sin(f.angle) * f.len}
-              stroke="#7A6040"
-              strokeOpacity={f.o}
-              strokeWidth={0.6}
-            />
-          ))}
           {rules.map((y) => (
             <Line key={y} x1="0" y1={y} x2={w} y2={y} stroke={spec.rule} strokeWidth={1} />
           ))}
@@ -116,4 +94,5 @@ const styles = StyleSheet.create({
     borderRadius: radius.paper,
     ...shadows.paper,
   },
+  grain: { borderRadius: radius.paper },
 });

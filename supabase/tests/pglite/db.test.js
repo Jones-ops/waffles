@@ -38,6 +38,23 @@ const AUTH_STUB = `
   create function auth.uid() returns uuid language sql stable as
     $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
   grant execute on function auth.uid() to anon, authenticated, service_role;
+
+  -- Minimal stand-in for Supabase Storage's tables
+  create schema storage;
+  grant usage on schema storage to anon, authenticated, service_role;
+  create table storage.buckets (
+    id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]
+  );
+  create table storage.objects (
+    id uuid primary key default gen_random_uuid(),
+    bucket_id text references storage.buckets (id),
+    name text,
+    owner uuid default auth.uid(),
+    created_at timestamptz default now(),
+    unique (bucket_id, name)
+  );
+  alter table storage.objects enable row level security;
+  grant select, insert, delete on storage.objects to authenticated;
 `;
 
 let db;
@@ -237,4 +254,61 @@ test('deleting an account closes their correspondences', async () => {
   const kept = await rpc(b, `public.get_letter($1)`, [l.id]);
   assert.equal(kept.body, 'Goodbye for now.');
   assert.equal(kept.senderName, 'Your former correspondent');
+});
+
+test('photos: members-only storage, sender-only uploads, attach on send', async () => {
+  const hal = await newUser('Hal', 'hal@example.com');
+  const ivy = await newUser('Ivy', 'ivy@example.com');
+  const jo = await newUser('Jo', 'jo@example.com');
+  const { id: cid, inviteCode } = await rpc(hal, `public.create_correspondence()`);
+  await rpc(ivy, `public.join_correspondence($1)`, [inviteCode]);
+
+  const uuid = async () => (await db.query(`select gen_random_uuid()::text as u`)).rows[0].u;
+  const halPath = `${cid}/${hal}/${await uuid()}.jpg`;
+  const upload = (user, name) => as(user, `insert into storage.objects (bucket_id, name) values ('letter-photos', $1)`, [name]);
+
+  // Uploads: only into your own folder of a correspondence you belong to
+  await upload(hal, halPath);
+  await rejects(upload(hal, `${cid}/${ivy}/${await uuid()}.jpg`), /row-level security/);
+  await rejects(upload(jo, `${cid}/${jo}/${await uuid()}.jpg`), /row-level security/);
+  await rejects(upload(hal, `not-a-uuid/${hal}/x.jpg`), /row-level security/);
+
+  // Reads: both members, nobody else
+  const visible = (user) => as(user, `select name from storage.objects where bucket_id = 'letter-photos'`);
+  assert.equal((await visible(hal)).rows.length, 1);
+  assert.equal((await visible(ivy)).rows.length, 1);
+  assert.equal((await visible(jo)).rows.length, 0);
+
+  const photo = (path) => JSON.stringify({ path, width: 1200, height: 900 });
+
+  // Attaching: path must be yours, in this correspondence, and actually uploaded
+  const ivyPath = `${cid}/${ivy}/${await uuid()}.jpg`;
+  await upload(ivy, ivyPath);
+  await rejects(rpc(hal, `public.send_letter($1, '', 'look!', '', '', '{}', null, null, $2)`, [cid, photo(ivyPath)]), /photo couldn’t be attached/);
+  await rejects(rpc(hal, `public.send_letter($1, '', 'look!', '', '', '{}', null, null, $2)`, [cid, photo(`${cid}/${hal}/${await uuid()}.jpg`)]), /photo couldn’t be attached/);
+  await rejects(rpc(hal, `public.send_letter($1, '', 'x', '', '', '{}', null, null, '{"path":"../../etc","width":1,"height":1}')`, [cid]), /photo couldn’t be attached/);
+
+  // A photo-only letter is allowed
+  const sent = await rpc(hal, `public.send_letter($1, 'Ivy,', '', '', '', '{}', null, null, $2)`, [cid, photo(halPath)]);
+  assert.equal(sent.hasPhoto, true);
+  assert.equal(sent.photo.path, halPath);
+
+  // The same photo can't be attached twice
+  await rejects(rpc(hal, `public.send_letter($1, '', 'again', '', '', '{}', null, null, $2)`, [cid, photo(halPath)]), /photo couldn’t be attached/);
+
+  // Ivy sees it in the mailbox and the letter
+  const page = await rpc(ivy, `public.list_letters($1)`, [cid]);
+  assert.equal(page.letters[0].hasPhoto, true);
+  assert.equal(page.letters[0].photo, undefined, 'list omits the photo path');
+  assert.equal((await rpc(ivy, `public.get_letter($1)`, [sent.id])).photo.width, 1200);
+
+  // Once sent, the photo can't be deleted; an unsent one can
+  await as(hal, `delete from storage.objects where name = $1`, [halPath]);
+  assert.equal((await db.query(`select count(*)::int as n from storage.objects where name = $1`, [halPath])).rows[0].n, 1);
+  await as(ivy, `delete from storage.objects where name = $1`, [ivyPath]);
+  assert.equal((await db.query(`select count(*)::int as n from storage.objects where name = $1`, [ivyPath])).rows[0].n, 0);
+
+  // Drafts can hold a photo
+  await as(hal, `insert into public.drafts (correspondence_id, user_id, content, photo) values ($1, $2, '{}', $3)`, [cid, hal, photo(`${cid}/${hal}/${await uuid()}.jpg`)]);
+  await rejects(as(hal, `update public.drafts set photo = '{"path":"x"}' where user_id = $1`, [hal]), /check constraint/);
 });

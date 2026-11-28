@@ -13,11 +13,12 @@ function normalize(draft) {
     content: { ...EMPTY_CONTENT, ...(draft?.content || {}) },
     style: { ...DEFAULT_STYLE, ...(draft?.style || {}) },
     replyToId: draft?.replyToId ?? draft?.reply_to_id ?? null,
+    photo: draft?.photo ?? null,
     updatedAt: draft?.updatedAt ?? draft?.updated_at ?? null,
   };
 }
 
-const isEmpty = (d) => !d.content.body.trim() && !d.content.greeting.trim() && !d.content.closing.trim();
+const isEmpty = (d) => !d.content.body.trim() && !d.content.greeting.trim() && !d.content.closing.trim() && !d.photo;
 
 /**
  * Draft state for the composer.

@@ -3,6 +3,7 @@ import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'r
 import { LinearGradient } from 'expo-linear-gradient';
 import { useQuery } from '@tanstack/react-query';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Texture } from '../components/Texture';
 import { WoodDesk, BrassButton, BrassKnob, EmptyState, ErrorState, ScreenHeader, Shimmer, WaxSeal } from '../components';
 import { colors, fonts, shadows } from '../theme/tokens';
 import { listCorrespondences } from '../lib/api';
@@ -29,7 +30,10 @@ function Drawer({ item, onPress }) {
       accessibilityLabel={`${label}${item.unreadCount ? `, ${item.unreadCount} unread` : ''}`}
       style={({ pressed }) => [styles.drawerWrap, pressed && { transform: [{ translateY: 2 }] }]}
     >
-      <LinearGradient colors={['#6E4A2E', colors.walnut, '#4A2F1C']} style={styles.drawer}>
+      <View style={styles.drawerTex}>
+        <Texture name="wood" />
+      </View>
+      <LinearGradient colors={['rgba(255,220,170,0.16)', 'rgba(0,0,0,0)', 'rgba(20,10,4,0.45)']} style={styles.drawer}>
         <View style={styles.labelHolder}>
           <View style={styles.labelCard}>
             <Text style={styles.labelText} numberOfLines={1}>
@@ -152,6 +156,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 16,
   },
+  drawerTex: { ...StyleSheet.absoluteFillObject, borderRadius: 6, overflow: 'hidden', backgroundColor: colors.walnut },
   skeleton: { height: 104, backgroundColor: 'rgba(60, 38, 22, 0.7)', overflow: 'hidden' },
   labelHolder: {
     position: 'absolute',

@@ -1,5 +1,15 @@
 import { useMemo, useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import {
+  Alert,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
@@ -11,14 +21,17 @@ import {
   ReplyClip,
   StationeryDrawer,
   HandwrittenLetter,
+  HandwrittenPage,
   OrbitLoader,
-  useLetterMetrics,
+  Polaroid,
+  SealAndSend,
+  useLetterPages,
 } from '../components';
 import { colors, fonts } from '../theme/tokens';
-import { inkFor, signatureFontFor } from '../theme/stationery';
-import { paginateLetter } from '../lib/handwriting';
+import { DEFAULT_STYLE, inkFor, paperFor, signatureFontFor } from '../theme/stationery';
 import { useDraft } from '../lib/drafts';
 import { sendLetter } from '../lib/api';
+import { pickPhoto, removePhoto, uploadPhoto } from '../lib/photos';
 import { keys } from '../lib/queryClient';
 import { haptics } from '../lib/haptics';
 import { useAuth } from '../store/auth';
@@ -27,16 +40,18 @@ import { toast } from '../store/toast';
 const PAD_X = 26;
 const PAD_TOP = 28;
 const PREVIEW_SEED = 20261128;
+const EMPTY = { greeting: '', body: '', closing: '', signature: '' };
 
 export function ComposerScreen({ route, navigation }) {
   const { correspondenceId, partnerName, replyTo } = route.params;
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
   const qc = useQueryClient();
   const user = useAuth((s) => s.user);
   const profile = useAuth((s) => s.profile);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [sealing, setSealing] = useState(null); // null | 'sending' | 'sent'
+  const [upload, setUpload] = useState(null); // { localUri } while a photo uploads
 
   const { draft, update, flush, discard } = useDraft({
     correspondenceId,
@@ -51,16 +66,14 @@ export function ComposerScreen({ route, navigation }) {
     },
   });
 
-  const paperWidth = Math.min(width - 32, 520);
-  const style = draft?.style || { font: 'caveat', fontSize: 'medium' };
-  const metrics = useLetterMetrics(style, paperWidth);
+  const style = draft?.style || DEFAULT_STYLE;
+  const previewLetter = useMemo(
+    () => ({ ...(draft?.content || EMPTY), style: { ...style, seed: PREVIEW_SEED } }),
+    [draft?.content, style]
+  );
+  const { pages, metrics, paperWidth } = useLetterPages(previewLetter);
   const ink = inkFor(style.inkColor).color;
   const sigFont = signatureFontFor(style.font);
-
-  const pageCount = useMemo(
-    () => (draft ? paginateLetter(draft.content, metrics).length : 1),
-    [draft, metrics]
-  );
 
   const send = useMutation({
     mutationFn: () =>
@@ -69,16 +82,17 @@ export function ComposerScreen({ route, navigation }) {
         content: draft.content,
         style: draft.style,
         replyToId: draft.replyToId,
+        photo: draft.photo,
       }),
+    onMutate: () => setSealing('sending'),
     onSuccess: async () => {
-      haptics.success();
       await discard();
       qc.invalidateQueries({ queryKey: keys.lettersOf(correspondenceId) });
       qc.invalidateQueries({ queryKey: keys.desk });
-      toast('Sealed and sent ✉️', 'success');
-      navigation.goBack();
+      setSealing('sent'); // the animation finishes, then we leave
     },
     onError: (err) => {
+      setSealing(null);
       haptics.error();
       toast(err.code === 'offline' ? `${err.message} Your draft is saved.` : err.message, 'error', 4500);
     },
@@ -87,6 +101,37 @@ export function ComposerScreen({ route, navigation }) {
   const leave = async () => {
     await flush();
     navigation.goBack();
+  };
+
+  const attachFrom = async (source) => {
+    try {
+      const asset = await pickPhoto(source);
+      if (!asset) return;
+      setUpload({ localUri: asset.uri });
+      const previous = draft.photo?.path;
+      const uploaded = await uploadPhoto({ asset, correspondenceId, userId: user.id });
+      update({ photo: { path: uploaded.path, width: uploaded.width, height: uploaded.height } });
+      setUpload({ localUri: uploaded.localUri, done: true });
+      haptics.light();
+      if (previous) removePhoto(previous);
+    } catch (err) {
+      setUpload(null);
+      toast(err.message || 'That photo couldn’t be added.', 'error');
+    }
+  };
+
+  const choosePhoto = () =>
+    Alert.alert(draft.photo ? 'Replace the photo' : 'Tuck in a photo', undefined, [
+      { text: 'Take a photo', onPress: () => attachFrom('camera') },
+      { text: 'Choose from library', onPress: () => attachFrom('library') },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
+
+  const removeAttached = () => {
+    const path = draft.photo?.path;
+    update({ photo: null });
+    setUpload(null);
+    if (path) removePhoto(path);
   };
 
   if (!draft) {
@@ -104,7 +149,9 @@ export function ComposerScreen({ route, navigation }) {
     lineHeight: metrics.lineHeight,
     color: ink,
   };
-  const canSend = draft.content.body.trim().length > 0;
+  const uploading = Boolean(upload && !upload.done);
+  const canSend = (draft.content.body.trim().length > 0 || Boolean(draft.photo)) && !uploading;
+  const sealInitial = (profile?.name || draft.content.signature || 'W').trim().slice(0, 1);
 
   return (
     <WoodDesk>
@@ -114,91 +161,113 @@ export function ComposerScreen({ route, navigation }) {
         onBack={leave}
         right={<BrassKnob label="Open the stationery drawer" glyph="✎" onPress={() => setDrawerOpen(true)} />}
       />
-      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={0}>
+      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
           {replyTo ? <ReplyClip senderName={replyTo.senderName} excerpt={replyTo.excerpt} /> : null}
-          <PaperSheet
-            paper={style.paper}
-            lineHeight={metrics.lineHeight}
-            ruleTop={PAD_TOP}
-            marginLeft={PAD_X}
-            style={[styles.paper, { width: paperWidth, minHeight: metrics.pageHeight }]}
-          >
-            <View style={styles.inner}>
-              <TextInput
-                value={draft.content.greeting}
-                onChangeText={(greeting) => update({ content: { greeting } })}
-                placeholder="Dear …,"
-                placeholderTextColor="rgba(43,33,24,0.3)"
-                style={[styles.input, textStyle]}
-                allowFontScaling={false}
-                cursorColor={ink}
-                selectionColor={ink}
-                accessibilityLabel="Greeting"
-                maxLength={200}
-              />
-              <View style={{ height: metrics.lineHeight }} />
-              <TextInput
-                value={draft.content.body}
-                onChangeText={(body) => update({ content: { body } })}
-                placeholder="Write your letter here…"
-                placeholderTextColor="rgba(43,33,24,0.3)"
-                multiline
-                scrollEnabled={false}
-                textAlignVertical="top"
-                style={[styles.input, textStyle, { minHeight: metrics.lineHeight * 8 }]}
-                allowFontScaling={false}
-                cursorColor={ink}
-                selectionColor={ink}
-                accessibilityLabel="Letter"
-                maxLength={20000}
-                autoFocus={!draft.content.body}
-              />
-              <View style={{ height: metrics.lineHeight }} />
-              <TextInput
-                value={draft.content.closing}
-                onChangeText={(closing) => update({ content: { closing } })}
-                placeholder="With love,"
-                placeholderTextColor="rgba(43,33,24,0.3)"
-                style={[styles.input, textStyle, styles.right]}
-                allowFontScaling={false}
-                cursorColor={ink}
-                selectionColor={ink}
-                accessibilityLabel="Closing"
-                maxLength={200}
-              />
-              <TextInput
-                value={draft.content.signature}
-                onChangeText={(signature) => update({ content: { signature } })}
-                placeholder="Your name"
-                placeholderTextColor="rgba(43,33,24,0.3)"
-                style={[
-                  styles.input,
-                  textStyle,
-                  styles.right,
-                  { fontFamily: sigFont.family, fontSize: Math.round(metrics.fontSize * (sigFont.sizeBoost / metrics.font.sizeBoost) * 1.1) },
-                ]}
-                allowFontScaling={false}
-                cursorColor={ink}
-                selectionColor={ink}
-                accessibilityLabel="Signature"
-                maxLength={100}
-              />
-            </View>
-          </PaperSheet>
+          <View>
+            <PaperSheet
+              paper={style.paper}
+              lineHeight={metrics.lineHeight}
+              ruleTop={PAD_TOP}
+              marginLeft={PAD_X}
+              style={[styles.paper, { width: paperWidth, minHeight: metrics.pageHeight }]}
+            >
+              <View style={styles.inner}>
+                <TextInput
+                  value={draft.content.greeting}
+                  onChangeText={(greeting) => update({ content: { greeting } })}
+                  placeholder="Dear …,"
+                  placeholderTextColor="rgba(43,33,24,0.3)"
+                  style={[styles.input, textStyle, draft.photo || upload ? styles.makeRoom : null]}
+                  allowFontScaling={false}
+                  cursorColor={ink}
+                  selectionColor={ink}
+                  accessibilityLabel="Greeting"
+                  maxLength={200}
+                />
+                <View style={{ height: metrics.lineHeight }} />
+                <TextInput
+                  value={draft.content.body}
+                  onChangeText={(body) => update({ content: { body } })}
+                  placeholder="Write your letter here…"
+                  placeholderTextColor="rgba(43,33,24,0.3)"
+                  multiline
+                  scrollEnabled={false}
+                  textAlignVertical="top"
+                  style={[styles.input, textStyle, { minHeight: metrics.lineHeight * 8 }]}
+                  allowFontScaling={false}
+                  cursorColor={ink}
+                  selectionColor={ink}
+                  accessibilityLabel="Letter"
+                  maxLength={20000}
+                  autoFocus={!draft.content.body && !draft.photo}
+                />
+                <View style={{ height: metrics.lineHeight }} />
+                <TextInput
+                  value={draft.content.closing}
+                  onChangeText={(closing) => update({ content: { closing } })}
+                  placeholder="With love,"
+                  placeholderTextColor="rgba(43,33,24,0.3)"
+                  style={[styles.input, textStyle, styles.right]}
+                  allowFontScaling={false}
+                  cursorColor={ink}
+                  selectionColor={ink}
+                  accessibilityLabel="Closing"
+                  maxLength={200}
+                />
+                <TextInput
+                  value={draft.content.signature}
+                  onChangeText={(signature) => update({ content: { signature } })}
+                  placeholder="Your name"
+                  placeholderTextColor="rgba(43,33,24,0.3)"
+                  style={[
+                    styles.input,
+                    textStyle,
+                    styles.right,
+                    { fontFamily: sigFont.family, fontSize: Math.round(metrics.fontSize * (sigFont.sizeBoost / metrics.font.sizeBoost) * 1.1) },
+                  ]}
+                  allowFontScaling={false}
+                  cursorColor={ink}
+                  selectionColor={ink}
+                  accessibilityLabel="Signature"
+                  maxLength={100}
+                />
+              </View>
+            </PaperSheet>
+            {(draft.photo || upload) && (
+              <View style={styles.photo}>
+                <Polaroid
+                  photo={draft.photo}
+                  localUri={upload?.localUri}
+                  uploading={uploading}
+                  width={118}
+                  onRemove={uploading ? undefined : removeAttached}
+                  accessibilityLabel="Photo tucked into your letter"
+                />
+              </View>
+            )}
+          </View>
           <Text style={styles.meta}>
-            {pageCount === 1 ? 'Fits on one page' : `About ${pageCount} pages`} · Draft saved automatically
+            {pages.length === 1 ? 'Fits on one page' : `About ${pages.length} pages`} · Draft saved automatically
           </Text>
         </ScrollView>
 
         <View style={[styles.bar, { paddingBottom: insets.bottom + 12 }]}>
+          <BrassButton
+            title="📷"
+            variant="leather"
+            onPress={choosePhoto}
+            disabled={uploading}
+            accessibilityLabel={draft.photo ? 'Replace the photo' : 'Add a photo'}
+            style={styles.photoButton}
+          />
           <BrassButton title="Preview" variant="leather" onPress={() => setPreviewOpen(true)} style={styles.barButton} />
           <BrassButton
             title="Seal & Send"
             onPress={() => send.mutate()}
-            loading={send.isPending}
-            disabled={!canSend}
-            accessibilityHint={canSend ? undefined : 'Write a few words first'}
+            loading={send.isPending && !sealing}
+            disabled={!canSend || Boolean(sealing)}
+            accessibilityHint={canSend ? undefined : uploading ? 'Waiting for the photo to upload' : 'Write a few words first'}
             style={[styles.barButton, styles.barPrimary]}
           />
         </View>
@@ -210,10 +279,38 @@ export function ComposerScreen({ route, navigation }) {
         <WoodDesk>
           <ScreenHeader title="Preview" subtitle="How it will look when opened" onBack={() => setPreviewOpen(false)} />
           <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}>
-            <HandwrittenLetter letter={{ ...draft.content, style: { ...style, seed: PREVIEW_SEED } }} />
+            <HandwrittenLetter
+              letter={previewLetter}
+              header={
+                draft.photo ? (
+                  <View style={styles.previewPhoto}>
+                    <Polaroid photo={draft.photo} localUri={upload?.localUri} width={118} />
+                  </View>
+                ) : null
+              }
+            />
           </ScrollView>
         </WoodDesk>
       </Modal>
+
+      {sealing && (
+        <SealAndSend
+          status={sealing}
+          renderPage={() => (
+            <HandwrittenPage page={pages[0]} style={previewLetter.style} metrics={metrics} width={paperWidth} pageNumber={1} pageCount={pages.length} />
+          )}
+          paperWidth={paperWidth}
+          pageHeight={metrics.pageHeight}
+          paperColor={paperFor(style.paper).color}
+          sealInitial={sealInitial}
+          startTop={insets.top + 70}
+          topInset={insets.top}
+          onDone={() => {
+            toast('Sealed and sent ✉️', 'success', 2200);
+            navigation.goBack();
+          }}
+        />
+      )}
     </WoodDesk>
   );
 }
@@ -225,7 +322,10 @@ const styles = StyleSheet.create({
   paper: { marginTop: 4 },
   inner: { paddingTop: PAD_TOP, paddingHorizontal: PAD_X, paddingBottom: 30 },
   input: { padding: 0, margin: 0, includeFontPadding: false },
+  makeRoom: { marginRight: 110 },
   right: { textAlign: 'right' },
+  photo: { position: 'absolute', top: -14, right: -6 },
+  previewPhoto: { alignItems: 'flex-end', paddingRight: 24, marginBottom: -36, zIndex: 3 },
   meta: { marginTop: 14, fontFamily: fonts.bodyItalic, fontSize: 13, color: colors.textOnWoodMuted },
   bar: {
     flexDirection: 'row',
@@ -235,6 +335,7 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: '#2A1A0E',
   },
+  photoButton: { marginHorizontal: 6, width: 56 },
   barButton: { flex: 1, marginHorizontal: 6 },
   barPrimary: { flex: 1.4 },
 });

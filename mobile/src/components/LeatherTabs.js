@@ -1,6 +1,7 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors, fonts } from '../theme/tokens';
 import { haptics } from '../lib/haptics';
+import { Texture } from './Texture';
 
 /** Leather bookmark tabs sticking up out of the drawer. */
 export function LeatherTabs({ tabs, value, onChange }) {
@@ -23,6 +24,7 @@ export function LeatherTabs({ tabs, value, onChange }) {
             style={[styles.tab, active && styles.active]}
             hitSlop={4}
           >
+            <Texture name="leather" opacity={active ? 1 : 0.7} style={styles.tex} />
             <View style={styles.stitch}>
               <Text style={[styles.label, active && styles.labelActive]} numberOfLines={1}>
                 {t.label}
@@ -47,7 +49,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 3,
     paddingBottom: 3,
     marginTop: 8,
+    overflow: 'hidden',
   },
+  tex: { borderTopLeftRadius: 8, borderTopRightRadius: 8 },
   active: { backgroundColor: colors.leather, marginTop: 0, paddingTop: 10 },
   stitch: {
     borderWidth: 1,

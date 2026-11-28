@@ -106,7 +106,7 @@ export function listLetters({ correspondenceId, filter = 'all', query = '', curs
 
 export const getLetter = (id) => rpc('get_letter', { p_letter_id: id });
 
-export function sendLetter({ correspondenceId, content, style, music = null, replyToId = null }) {
+export function sendLetter({ correspondenceId, content, style, music = null, replyToId = null, photo = null }) {
   return rpc('send_letter', {
     p_correspondence_id: correspondenceId,
     p_greeting: content.greeting || '',
@@ -116,6 +116,7 @@ export function sendLetter({ correspondenceId, content, style, music = null, rep
     p_style: style,
     p_music: music,
     p_reply_to_id: replyToId,
+    p_photo: photo ? { path: photo.path, width: photo.width, height: photo.height } : null,
   });
 }
 
@@ -133,7 +134,7 @@ export async function fetchDraft(correspondenceId, userId) {
   return rows[0] || null;
 }
 
-export function saveDraft({ correspondenceId, userId, content, style, replyToId, updatedAt }) {
+export function saveDraft({ correspondenceId, userId, content, style, replyToId, photo, updatedAt }) {
   return table(
     supabase.from('drafts').upsert({
       correspondence_id: correspondenceId,
@@ -141,6 +142,7 @@ export function saveDraft({ correspondenceId, userId, content, style, replyToId,
       content,
       style,
       reply_to_id: replyToId || null,
+      photo: photo ? { path: photo.path, width: photo.width, height: photo.height } : null,
       updated_at: updatedAt,
     })
   );

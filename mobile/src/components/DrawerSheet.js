@@ -12,6 +12,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { colors, fonts, springs } from '../theme/tokens';
 import { haptics } from '../lib/haptics';
+import { Texture } from './Texture';
 
 /** Bottom sheet that slides out like a wooden drawer with a brass handle. */
 export function DrawerSheet({ visible, onClose, title, children, maxHeightRatio = 0.78 }) {
@@ -50,7 +51,12 @@ export function DrawerSheet({ visible, onClose, title, children, maxHeightRatio 
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close drawer" />
       </Animated.View>
       <Animated.View style={[styles.sheet, { maxHeight: height * maxHeightRatio, paddingBottom: insets.bottom + 16 }, sheetStyle]}>
-        <LinearGradient colors={[colors.walnutLight, colors.walnut, colors.walnutDark]} style={styles.front}>
+        <View style={styles.front}>
+          <Texture name="wood" />
+          <LinearGradient
+            colors={['rgba(255,220,170,0.18)', 'rgba(0,0,0,0)', 'rgba(20,10,4,0.45)']}
+            style={StyleSheet.absoluteFill}
+          />
           <LinearGradient
             colors={[colors.brassHighlight, colors.brass, colors.brassShadow]}
             start={{ x: 0, y: 0 }}
@@ -62,7 +68,7 @@ export function DrawerSheet({ visible, onClose, title, children, maxHeightRatio 
               {title}
             </Text>
           ) : null}
-        </LinearGradient>
+        </View>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           {children}
         </ScrollView>
@@ -75,6 +81,7 @@ const styles = StyleSheet.create({
   backdrop: { backgroundColor: 'rgba(10, 5, 2, 0.55)' },
   sheet: {
     position: 'absolute',
+    // inside of the drawer
     left: 0,
     right: 0,
     bottom: 0,

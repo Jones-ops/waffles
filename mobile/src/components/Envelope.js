@@ -4,6 +4,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-na
 import Svg, { Circle, Defs, LinearGradient, Path, Stop, Text as SvgText } from 'react-native-svg';
 import { colors, fonts, radius, shadows, springs } from '../theme/tokens';
 import { WaxSeal } from './WaxSeal';
+import { Texture } from './Texture';
 import { wordJitter } from '../lib/handwriting';
 
 const HEIGHT = 150;
@@ -41,6 +42,7 @@ function EnvelopeImpl({ letter, onPress, onLongPress }) {
     letter.isMine ? 'Letter you sent' : `Letter from ${letter.senderName}`,
     date.toLocaleDateString(),
     unread ? 'unread' : letter.isMine ? (letter.isRead ? 'read by them' : 'not yet opened by them') : 'read',
+    letter.hasPhoto ? 'with a photo' : null,
     letter.hasMusic ? 'with a song' : null,
     letter.willFade ? 'will fade away' : null,
     letter.isFavorite ? 'favourite' : null,
@@ -67,17 +69,19 @@ function EnvelopeImpl({ letter, onPress, onLongPress }) {
         style={styles.body}
         onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
       >
+        <Texture name="kraft" />
         {width > 0 && (
           <Svg style={StyleSheet.absoluteFill} width={width} height={HEIGHT}>
             <Defs>
+              {/* lamp light from the top-left over the kraft texture */}
               <LinearGradient id="kraft" x1="0" y1="0" x2="1" y2="1">
-                <Stop offset="0" stopColor="#D8B78C" />
-                <Stop offset="0.5" stopColor={colors.kraft} />
-                <Stop offset="1" stopColor={colors.kraftDark} />
+                <Stop offset="0" stopColor="#FFF4DC" stopOpacity="0.22" />
+                <Stop offset="0.55" stopColor="#FFF4DC" stopOpacity="0" />
+                <Stop offset="1" stopColor="#3A2210" stopOpacity="0.22" />
               </LinearGradient>
               <LinearGradient id="flap" x1="0" y1="0" x2="0" y2="1">
-                <Stop offset="0" stopColor="#C09A6C" />
-                <Stop offset="1" stopColor="#B48D5F" />
+                <Stop offset="0" stopColor="#5A3A1C" stopOpacity="0.06" />
+                <Stop offset="1" stopColor="#5A3A1C" stopOpacity="0.16" />
               </LinearGradient>
             </Defs>
             <Path d={`M0 0 H${width} V${HEIGHT} H0 Z`} fill="url(#kraft)" />
@@ -120,6 +124,11 @@ function EnvelopeImpl({ letter, onPress, onLongPress }) {
             {who}
           </Text>
           <View style={styles.badges}>
+            {letter.hasPhoto && (
+              <View style={[styles.badge, styles.badgeDark]}>
+                <Text style={styles.badgeText}>📷</Text>
+              </View>
+            )}
             {letter.hasMusic && (
               <View style={styles.badge}>
                 <Text style={styles.badgeText}>🎵</Text>
@@ -151,7 +160,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.paper,
     backgroundColor: '#140A03',
   },
-  body: { flex: 1, borderRadius: radius.paper, overflow: 'hidden', ...shadows.small },
+  body: { flex: 1, borderRadius: radius.paper, overflow: 'hidden', backgroundColor: colors.kraft, ...shadows.small },
   seal: { position: 'absolute', top: HEIGHT * 0.55 - 26, left: 0, right: 0, alignItems: 'center' },
   footer: {
     position: 'absolute',

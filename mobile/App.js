@@ -9,7 +9,9 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { DarkTheme, NavigationContainer } from '@react-navigation/native';
 import { QueryClientProvider } from '@tanstack/react-query';
 
+import { Asset } from 'expo-asset';
 import { fontAssets } from './src/theme/fonts';
+import { textures } from './src/theme/textures';
 import { colors } from './src/theme/tokens';
 import { queryClient } from './src/lib/queryClient';
 import { startAuthListener, useAuth } from './src/store/auth';
@@ -39,9 +41,14 @@ export default function App() {
   const authStatus = useAuth((s) => s.status);
   const [welcomeSeen, setWelcomeSeen] = useState(null);
   const [minTimeDone, setMinTimeDone] = useState(false);
+  const [texturesReady, setTexturesReady] = useState(false);
 
   useEffect(() => {
     startAuthListener();
+    // Preload textures while the lamp clicks on, so surfaces never pop in.
+    Asset.loadAsync(Object.values(textures))
+      .catch(() => {})
+      .finally(() => setTexturesReady(true));
     AsyncStorage.getItem(WELCOME_SEEN_KEY)
       .then((v) => setWelcomeSeen(Boolean(v)))
       .catch(() => setWelcomeSeen(false));
@@ -68,7 +75,7 @@ export default function App() {
   // Keep the native splash (walnut background) up until fonts are in.
   if (!fontsReady) return null;
 
-  const ready = authStatus !== 'loading' && welcomeSeen !== null && minTimeDone;
+  const ready = authStatus !== 'loading' && welcomeSeen !== null && minTimeDone && texturesReady;
 
   return (
     <GestureHandlerRootView style={styles.root}>

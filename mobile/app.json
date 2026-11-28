@@ -15,7 +15,9 @@
         "usesNonExemptEncryption": false
       },
       "infoPlist": {
-        "LSApplicationQueriesSchemes": ["spotify"]
+        "LSApplicationQueriesSchemes": [
+          "spotify"
+        ]
       }
     },
     "android": {
@@ -39,6 +41,16 @@
           "imageWidth": 220,
           "resizeMode": "contain",
           "backgroundColor": "#3A2414"
+        }
+      ],
+      "expo-image",
+      "expo-asset",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Waffles uses your photos so you can tuck a picture into a letter.",
+          "cameraPermission": "Waffles uses the camera so you can take a picture to tuck into a letter.",
+          "microphonePermission": false
         }
       ]
     ]

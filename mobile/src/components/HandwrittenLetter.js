@@ -2,7 +2,9 @@ import { memo, useMemo, useState } from 'react';
 import { PixelRatio, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { PaperSheet } from './PaperSheet';
 import { colors, fonts } from '../theme/tokens';
-import { fontFor, inkFor, sizeFor, signatureFontFor } from '../theme/stationery';
+import { fontFor, inkFor, paperFor, sizeFor, signatureFontFor } from '../theme/stationery';
+import { useReducedMotion } from 'react-native-reanimated';
+import { PageCurl } from './PageCurl';
 import { measurePage, paginateLetter, pageText, wordJitter } from '../lib/handwriting';
 
 const PAGE_RATIO = 1.38; // height / width, close to A5
@@ -99,16 +101,11 @@ export const HandwrittenPage = memo(function HandwrittenPage({ page, style, metr
   );
 });
 
-/**
- * A full letter: paginated handwriting, swiped horizontally page by page.
- * (The page-curl gesture replaces plain paging in build step 2.)
- */
-export function HandwrittenLetter({ letter, header, onPageChange }) {
+/** Paper width and pages for a letter on this screen. */
+export function useLetterPages(letter) {
   const { width } = useWindowDimensions();
   const paperWidth = Math.min(width - 32, 520);
   const metrics = useLetterMetrics(letter.style, paperWidth);
-  const [page, setPage] = useState(0);
-
   const pages = useMemo(
     () =>
       paginateLetter(
@@ -117,33 +114,65 @@ export function HandwrittenLetter({ letter, header, onPageChange }) {
       ),
     [letter.greeting, letter.body, letter.closing, letter.signature, metrics]
   );
+  return { pages, metrics, paperWidth, screenWidth: width };
+}
+
+/**
+ * A full letter: paginated handwriting. Pages turn with a page-curl drag;
+ * with reduced motion on they page with a plain horizontal swipe instead.
+ */
+export function HandwrittenLetter({ letter, header, footer, onPageChange }) {
+  const reduceMotion = useReducedMotion();
+  const { pages, metrics, paperWidth, screenWidth } = useLetterPages(letter);
+  const [page, setPage] = useState(0);
+
+  const changePage = (p) => {
+    setPage(p);
+    onPageChange?.(p);
+  };
+
+  const renderPage = (p, i) => (
+    <HandwrittenPage
+      key={i}
+      page={p}
+      style={letter.style}
+      metrics={metrics}
+      width={paperWidth}
+      pageNumber={i + 1}
+      pageCount={pages.length}
+    />
+  );
 
   return (
     <View>
       {header}
-      <ScrollView
-        horizontal
-        pagingEnabled
-        showsHorizontalScrollIndicator={false}
-        onMomentumScrollEnd={(e) => {
-          const p = Math.round(e.nativeEvent.contentOffset.x / width);
-          setPage(p);
-          onPageChange?.(p);
-        }}
-      >
-        {pages.map((p, i) => (
-          <View key={i} style={{ width, alignItems: 'center', paddingVertical: 8 }}>
-            <HandwrittenPage
-              page={p}
-              style={letter.style}
-              metrics={metrics}
-              width={paperWidth}
-              pageNumber={i + 1}
-              pageCount={pages.length}
-            />
-          </View>
-        ))}
-      </ScrollView>
+      {reduceMotion || pages.length === 1 ? (
+        <ScrollView
+          horizontal
+          pagingEnabled
+          scrollEnabled={pages.length > 1}
+          showsHorizontalScrollIndicator={false}
+          onMomentumScrollEnd={(e) => changePage(Math.round(e.nativeEvent.contentOffset.x / screenWidth))}
+        >
+          {pages.map((p, i) => (
+            <View key={i} style={{ width: screenWidth, alignItems: 'center', paddingVertical: 8 }}>
+              {renderPage(p, i)}
+            </View>
+          ))}
+        </ScrollView>
+      ) : (
+        <View style={styles.curlWrap}>
+          <PageCurl
+            pages={pages.map(renderPage)}
+            width={paperWidth}
+            height={metrics.pageHeight}
+            index={page}
+            onIndexChange={changePage}
+            paperColor={paperFor(letter.style.paper).color}
+          />
+        </View>
+      )}
+      {footer}
       {pages.length > 1 && (
         <View style={styles.dots} accessibilityElementsHidden>
           {pages.map((_, i) => (
@@ -167,6 +196,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: colors.textOnPaperMuted,
   },
+  curlWrap: { alignItems: 'center', paddingVertical: 8 },
   dots: { flexDirection: 'row', justifyContent: 'center', marginTop: 10 },
   dot: { width: 7, height: 7, borderRadius: 4, marginHorizontal: 4, backgroundColor: 'rgba(245, 233, 211, 0.35)' },
   dotActive: { backgroundColor: colors.brassHighlight },
