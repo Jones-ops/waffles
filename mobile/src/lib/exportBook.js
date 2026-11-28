@@ -69,7 +69,7 @@ function formatDate(iso) {
 async function letterHtml(letter) {
   const style = letter.style || {};
   const font = fontFor(style.font);
-  const sig = signatureFontFor(style.font);
+  const sig = signatureFontFor(style.font, style.signatureFont);
   const ink = inkFor(style.inkColor).color;
   const paper = paperFor(style.paper);
   const size = Math.round(sizeFor(style.fontSize).px * font.sizeBoost * 0.75); // px → pt-ish for A5
@@ -106,7 +106,7 @@ async function documentHtml(sections, letters, cover) {
   const families = new Set(['PlayfairDisplay-Bold', 'Lora-Italic']);
   letters.forEach((l) => {
     families.add(fontFor(l.style?.font).family);
-    families.add(signatureFontFor(l.style?.font).family);
+    families.add(signatureFontFor(l.style?.font, l.style?.signatureFont).family);
   });
   const faces = (await Promise.all([...families].map(fontFace))).join('\n');
   return `<!doctype html><html><head><meta charset="utf-8"/>

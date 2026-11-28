@@ -28,6 +28,7 @@ import {
   SealAndSend,
   SongCard,
   SongCrate,
+  useRevealFor,
   PostageDrawer,
   describePostage,
   lifespanId,
@@ -83,8 +84,10 @@ export function ComposerScreen({ route, navigation }) {
     [draft?.content, style]
   );
   const { pages, metrics, paperWidth } = useLetterPages(previewLetter);
+  // Preview plays the reveal the reader will see.
+  const previewReveal = useRevealFor(previewLetter.style, previewOpen);
   const ink = inkFor(style.inkColor).color;
-  const sigFont = signatureFontFor(style.font);
+  const sigFont = signatureFontFor(style.font, style.signatureFont);
 
   const send = useMutation({
     mutationFn: () =>
@@ -356,6 +359,7 @@ export function ComposerScreen({ route, navigation }) {
           <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}>
             <HandwrittenLetter
               letter={previewLetter}
+              reveal={previewReveal}
               header={
                 draft.photo ? (
                   <View style={styles.previewPhoto}>

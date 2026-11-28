@@ -60,8 +60,19 @@ With reduced motion on, the opening and sealing animations become fades, and pag
 - **Pull to refresh:** pull down the brass postbox lever beside the search box. It springs back, and screen readers can activate it directly.
 - **Contrast:** every text/background pair checks at WCAG AA (4.5:1). The checks run against the lightest wood grain under the lamp and against candlelight. To get there the day-mode desk is slightly darker, muted text is stronger, and placeholders are 70% ink.
 
+- **Sender's choices in the stationery drawer:**
+  - **Handwriting:** six fonts for the letter body.
+  - **Signature:** Automatic (a script that suits the body font), or any of the six fonts.
+  - **When they open it:** how the words appear to the reader.
+    - **Ink bleed** (default): each word soaks into the paper in turn.
+    - **Written out:** words appear one by one at writing pace.
+    - **Gentle fade:** the whole page fades in.
+    - **All at once:** no animation.
+- **How the reveal plays:** after the envelope opening, on a page that unfolds blank. Each later page plays it when turned to, the reader can tap to finish, and the composer's Preview shows it. Readers with reduced motion or a screen reader get the text at once. Screen readers always read the full page.
+
+The composer itself keeps the system text field, so selection, autocorrect, dictation and screen readers work while writing. The ink-bleed effect belongs to the reader's side, where the app draws each word itself.
+
 **Not done:**
-- **Ink-bleed on each typed word:** the composer uses the system text field so selection, autocorrect, dictation and screen readers keep working. A per-word animation would mean replacing it with a custom text renderer, which I judged worse for writing. Text still appears live in the chosen handwriting.
 - **Performance pass on a real mid-range Android phone:** this still needs doing. The heavy animations run on the UI thread (Reanimated and Gesture Handler), but they haven't been profiled on hardware.
 
 Read-once and fading letters can already be stored and are displayed with a black seal and ⏳ badge, but they don't disappear yet. That arrives in step 4. The app currently sends every letter as "keep forever, deliver instantly".

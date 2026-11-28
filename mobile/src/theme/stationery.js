@@ -36,8 +36,18 @@ export const FONT_SIZES = [
   { id: 'large', label: 'Large', px: 27 },
 ];
 
+// How the letter reveals itself as the reader opens it (the sender chooses).
+export const REVEALS = [
+  { id: 'inkBleed', label: 'Ink bleed', hint: 'Each word soaks into the paper in turn' },
+  { id: 'handwritten', label: 'Written out', hint: 'Words appear one by one, at writing pace' },
+  { id: 'fade', label: 'Gentle fade', hint: 'The whole page fades in' },
+  { id: 'none', label: 'All at once', hint: 'No animation' },
+];
+
 export const DEFAULT_STYLE = {
   font: 'caveat',
+  signatureFont: 'auto',
+  reveal: 'inkBleed',
   inkColor: 'navy',
   paper: 'cream',
   fontSize: 'medium',
@@ -51,7 +61,11 @@ export const inkFor = (id) => byId(INKS, id, 'navy');
 export const paperFor = (id) => byId(PAPERS, id, 'cream');
 export const sizeFor = (id) => byId(FONT_SIZES, id, 'medium');
 
-/** Signature uses a flowing script that differs from the body font. */
-export function signatureFontFor(bodyFontId) {
+/**
+ * The signature's handwriting: the sender's choice, or by default ('auto') a
+ * flowing script that differs from the body font.
+ */
+export function signatureFontFor(bodyFontId, signatureFontId = 'auto') {
+  if (signatureFontId && signatureFontId !== 'auto') return fontFor(signatureFontId);
   return bodyFontId === 'dancingScript' ? fontFor('homemadeApple') : fontFor('dancingScript');
 }

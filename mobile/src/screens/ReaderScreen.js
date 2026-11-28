@@ -29,6 +29,7 @@ import {
   RecordPlayer,
   Disintegrate,
   useLetterPages,
+  useRevealFor,
 } from '../components';
 import { usePrefs } from '../store/prefs';
 import { colors, fonts, springs } from '../theme/tokens';
@@ -105,6 +106,8 @@ function ReaderContent({ letter, correspondenceId, navigation }) {
   const qc = useQueryClient();
   const reduceMotion = useReducedMotion();
   const { pages, metrics, paperWidth } = useLetterPages(letter);
+  // The sender's chosen reveal, played for the recipient (not for the sender re-reading their own letter).
+  const reveal = useRevealFor(letter.style, !letter.isMine);
   const focused = useIsFocused();
   const autoplaySongs = usePrefs((p) => p.autoplaySongs);
 
@@ -258,7 +261,7 @@ function ReaderContent({ letter, correspondenceId, navigation }) {
         <Animated.View style={paperStyle}>
           <Disintegrate mode={ending} onDone={onEndingDone}>
             <View ref={pageRef} collapsable={false}>
-              <HandwrittenLetter letter={letter} header={header} />
+              <HandwrittenLetter letter={letter} header={header} reveal={reveal} revealStart={phase !== 'opening'} />
             </View>
           </Disintegrate>
         </Animated.View>
@@ -370,7 +373,16 @@ function ReaderContent({ letter, correspondenceId, navigation }) {
       {phase === 'opening' && (
         <LetterOpening
           renderPage={() => (
-            <HandwrittenPage page={pages[0]} style={letter.style} metrics={metrics} width={paperWidth} pageNumber={1} pageCount={pages.length} />
+            <HandwrittenPage
+              page={pages[0]}
+              style={letter.style}
+              metrics={metrics}
+              width={paperWidth}
+              pageNumber={1}
+              pageCount={pages.length}
+              reveal={reveal}
+              play={false}
+            />
           )}
           paperWidth={paperWidth}
           pageHeight={metrics.pageHeight}

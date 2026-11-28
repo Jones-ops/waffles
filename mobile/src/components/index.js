@@ -6,7 +6,7 @@ export { DrawerSheet } from './DrawerSheet';
 export { EmptyState } from './EmptyState';
 export { Envelope, ENVELOPE_HEIGHT } from './Envelope';
 export { ErrorState } from './ErrorState';
-export { HandwrittenLetter, HandwrittenPage, useLetterMetrics, useLetterPages } from './HandwrittenLetter';
+export { HandwrittenLetter, HandwrittenPage, useLetterMetrics, useLetterPages, useRevealFor } from './HandwrittenLetter';
 export { PageCurl } from './PageCurl';
 export { Texture } from './Texture';
 export { LeatherTabs } from './LeatherTabs';

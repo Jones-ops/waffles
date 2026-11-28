@@ -564,3 +564,31 @@ test('export: forever letters only, oldest first, members only', async () => {
   assert.equal(book.letters[1].body, 'second');
   await rejects(rpc(zed, `public.export_correspondence($1)`, [cid]), /isn’t in your desk/);
 });
+
+// ---- Reveal animation and signature font -----------------------------------------
+
+test('style: reveal and signature font are stored, defaulted and validated', async () => {
+  const ana = await newUser('Ana', 'ana@example.com');
+  const bo = await newUser('Bo', 'bo@example.com');
+  const cid = await pair(ana, bo);
+  const send = (style) => rpc(ana, `public.send_letter($1, '', 'hello', '', '', $2)`, [cid, JSON.stringify(style)]);
+
+  const chosen = await send({ font: 'caveat', signatureFont: 'homemadeApple', reveal: 'handwritten' });
+  assert.equal(chosen.style.reveal, 'handwritten');
+  assert.equal(chosen.style.signatureFont, 'homemadeApple');
+
+  const defaults = await send({ font: 'indieFlower' });
+  assert.equal(defaults.style.reveal, 'inkBleed');
+  assert.equal(defaults.style.signatureFont, 'auto');
+
+  await rejects(send({ reveal: 'explode' }), /stationery/);
+  await rejects(send({ signatureFont: 'comic-sans' }), /stationery/);
+
+  // Drafts keep the choices too
+  await as(ana, `insert into public.drafts (correspondence_id, user_id, content, style) values ($1, $2, '{}', $3)`, [
+    cid,
+    ana,
+    JSON.stringify({ reveal: 'fade', signatureFont: 'reenieBeanie' }),
+  ]);
+  await rejects(as(ana, `update public.drafts set style = '{"reveal":"spin"}' where user_id = $1`, [ana]), /check constraint/);
+});

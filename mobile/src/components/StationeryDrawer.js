@@ -3,7 +3,7 @@ import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { DrawerSheet } from './DrawerSheet';
 import { BrassToggle } from './BrassToggle';
 import { colors, fonts, shadows } from '../theme/tokens';
-import { FONTS, FONT_SIZES, INKS, PAPERS } from '../theme/stationery';
+import { FONTS, FONT_SIZES, INKS, PAPERS, REVEALS, signatureFontFor } from '../theme/stationery';
 import { haptics } from '../lib/haptics';
 
 function InkBottle({ color, selected }) {
@@ -115,6 +115,53 @@ export function StationeryDrawer({ visible, onClose, value, onChange }) {
         })}
       </Section>
 
+      <Section title="Signature">
+        {[{ id: 'auto', label: 'Automatic', hint: 'A flowing script that suits your handwriting' }, ...FONTS].map((f) => {
+          const selected = (value.signatureFont || 'auto') === f.id;
+          const family = signatureFontFor(value.font, f.id).family;
+          const boost = signatureFontFor(value.font, f.id).sizeBoost;
+          return (
+            <Pressable
+              key={f.id}
+              onPress={() => pick({ signatureFont: f.id })}
+              accessibilityRole="radio"
+              accessibilityState={{ selected }}
+              accessibilityLabel={`${f.label} signature`}
+              style={[styles.fontRow, selected && styles.fontRowSelected]}
+            >
+              <Text style={{ fontFamily: family, fontSize: 22 * boost, color: colors.inkNavy }} allowFontScaling={false}>
+                Yours, Ada
+              </Text>
+              <Text style={styles.fontLabel}>{f.label}</Text>
+            </Pressable>
+          );
+        })}
+      </Section>
+
+      <Section title="When they open it">
+        <Text style={styles.sectionHint}>How your words appear as they read.</Text>
+        {REVEALS.map((r) => {
+          const selected = (value.reveal || 'inkBleed') === r.id;
+          return (
+            <Pressable
+              key={r.id}
+              onPress={() => pick({ reveal: r.id })}
+              accessibilityRole="radio"
+              accessibilityState={{ selected }}
+              accessibilityLabel={`${r.label}. ${r.hint}`}
+              style={[styles.revealRow, selected && styles.revealRowSelected]}
+            >
+              <View style={[styles.radio, selected && styles.radioOn]} />
+              <View style={styles.revealText}>
+                <Text style={[styles.revealLabel, selected && styles.revealLabelSelected]}>{r.label}</Text>
+                <Text style={styles.revealHint}>{r.hint}</Text>
+              </View>
+            </Pressable>
+          );
+        })}
+        <Text style={styles.sectionHint}>Readers who turn on reduced motion or use a screen reader see the words straight away.</Text>
+      </Section>
+
       <Section title="Size">
         <View style={styles.sizes}>
           {FONT_SIZES.map((s) => {
@@ -178,6 +225,25 @@ const styles = StyleSheet.create({
   },
   fontRowSelected: { borderColor: colors.brassHighlight },
   fontLabel: { fontFamily: fonts.bodyItalic, fontSize: 12, color: colors.textOnPaperMuted },
+  sectionHint: { fontFamily: fonts.bodyItalic, fontSize: 12, color: colors.textOnWoodMuted, marginBottom: 8 },
+  revealRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 8,
+    marginBottom: 6,
+    backgroundColor: 'rgba(20, 12, 6, 0.35)',
+    borderWidth: 1,
+    borderColor: 'transparent',
+  },
+  revealRowSelected: { borderColor: colors.brassHighlight, backgroundColor: 'rgba(20, 12, 6, 0.6)' },
+  radio: { width: 18, height: 18, borderRadius: 9, borderWidth: 2, borderColor: colors.brass, marginRight: 12 },
+  radioOn: { backgroundColor: colors.brassHighlight },
+  revealText: { flex: 1 },
+  revealLabel: { fontFamily: fonts.body, fontSize: 16, color: colors.textOnWood },
+  revealLabelSelected: { fontFamily: fonts.bodyBold },
+  revealHint: { fontFamily: fonts.bodyItalic, fontSize: 12, color: colors.textOnWoodMuted, marginTop: 1 },
   sizes: { flexDirection: 'row' },
   sizeChip: {
     flex: 1,
