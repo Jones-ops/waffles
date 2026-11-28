@@ -27,6 +27,9 @@ import {
   SealAndSend,
   SongCard,
   SongCrate,
+  PostageDrawer,
+  describePostage,
+  lifespanId,
   useLetterPages,
 } from '../components';
 import { colors, fonts } from '../theme/tokens';
@@ -55,6 +58,7 @@ export function ComposerScreen({ route, navigation }) {
   const [sealing, setSealing] = useState(null); // null | 'sending' | 'sent'
   const [upload, setUpload] = useState(null); // { localUri } while a photo uploads
   const [crateOpen, setCrateOpen] = useState(false);
+  const [postageOpen, setPostageOpen] = useState(false);
 
   const { draft, update, flush, discard } = useDraft({
     correspondenceId,
@@ -87,6 +91,8 @@ export function ComposerScreen({ route, navigation }) {
         replyToId: draft.replyToId,
         photo: draft.photo,
         music: draft.music,
+        delivery: draft.delivery,
+        lifespan: draft.lifespan,
       }),
     onMutate: () => setSealing('sending'),
     onSuccess: async () => {
@@ -156,6 +162,13 @@ export function ComposerScreen({ route, navigation }) {
   const uploading = Boolean(upload && !upload.done);
   const canSend = (draft.content.body.trim().length > 0 || Boolean(draft.photo)) && !uploading;
   const sealInitial = (profile?.name || draft.content.signature || 'W').trim().slice(0, 1);
+  const disappearing = lifespanId(draft.lifespan) !== 'forever';
+  const sentMessage =
+    draft.delivery === 'hour'
+      ? 'Sealed. It will arrive in an hour ✉️'
+      : draft.delivery === 'morning'
+        ? 'Sealed. It will arrive tomorrow morning ✉️'
+        : 'Sealed and sent ✉️';
 
   return (
     <WoodDesk>
@@ -256,6 +269,15 @@ export function ComposerScreen({ route, navigation }) {
           ) : (
             <BrassButton title="Add a song" icon="🎵" variant="leather" size="sm" onPress={() => setCrateOpen(true)} style={styles.addSong} />
           )}
+          <BrassButton
+            title={describePostage(draft.delivery, draft.lifespan)}
+            icon={disappearing ? '⏳' : '✉'}
+            variant="leather"
+            size="sm"
+            onPress={() => setPostageOpen(true)}
+            accessibilityLabel={`Postage: ${describePostage(draft.delivery, draft.lifespan)}. Double tap to change.`}
+            style={styles.postage}
+          />
           <Text style={styles.meta}>
             {pages.length === 1 ? 'Fits on one page' : `About ${pages.length} pages`} · Draft saved automatically
           </Text>
@@ -292,6 +314,15 @@ export function ComposerScreen({ route, navigation }) {
         }}
       />
 
+      <PostageDrawer
+        visible={postageOpen}
+        onClose={() => setPostageOpen(false)}
+        delivery={draft.delivery}
+        lifespan={draft.lifespan}
+        partnerName={partnerName}
+        onChange={(patch) => update(patch)}
+      />
+
       <StationeryDrawer visible={drawerOpen} onClose={() => setDrawerOpen(false)} value={style} onChange={(patch) => update({ style: patch })} />
 
       <Modal visible={previewOpen} animationType="fade" onRequestClose={() => setPreviewOpen(false)} statusBarTranslucent>
@@ -322,10 +353,11 @@ export function ComposerScreen({ route, navigation }) {
           pageHeight={metrics.pageHeight}
           paperColor={paperFor(style.paper).color}
           sealInitial={sealInitial}
+          sealColor={disappearing ? colors.waxBlack : colors.waxRed}
           startTop={insets.top + 70}
           topInset={insets.top}
           onDone={() => {
-            toast('Sealed and sent ✉️', 'success', 2200);
+            toast(sentMessage, 'success', 2600);
             navigation.goBack();
           }}
         />
@@ -346,6 +378,7 @@ const styles = StyleSheet.create({
   photo: { position: 'absolute', top: -14, right: -6 },
   previewPhoto: { alignItems: 'flex-end', paddingRight: 24, marginBottom: -36, zIndex: 3 },
   addSong: { marginTop: 16 },
+  postage: { marginTop: 12 },
   meta: { marginTop: 14, fontFamily: fonts.bodyItalic, fontSize: 13, color: colors.textOnWoodMuted },
   bar: {
     flexDirection: 'row',

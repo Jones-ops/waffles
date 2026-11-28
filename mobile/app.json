@@ -26,7 +26,10 @@
         "foregroundImage": "./assets/adaptive-icon-foreground.png",
         "backgroundImage": "./assets/adaptive-icon-background.png",
         "backgroundColor": "#5C3B23"
-      }
+      },
+      "permissions": [
+        "android.permission.POST_NOTIFICATIONS"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -51,6 +54,12 @@
           "photosPermission": "Waffles uses your photos so you can tuck a picture into a letter.",
           "cameraPermission": "Waffles uses the camera so you can take a picture to tuck into a letter.",
           "microphonePermission": false
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#9E1B1B"
         }
       ]
     ]

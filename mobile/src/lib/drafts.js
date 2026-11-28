@@ -15,6 +15,8 @@ function normalize(draft) {
     replyToId: draft?.replyToId ?? draft?.reply_to_id ?? null,
     photo: draft?.photo ?? null,
     music: draft?.music ?? null,
+    delivery: draft?.delivery ?? 'instant',
+    lifespan: draft?.lifespan ?? { mode: 'forever' },
     updatedAt: draft?.updatedAt ?? draft?.updated_at ?? null,
   };
 }

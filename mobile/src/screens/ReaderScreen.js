@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
+import * as ScreenCapture from 'expo-screen-capture';
 import { useIsFocused } from '@react-navigation/native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -26,12 +27,13 @@ import {
   PaperNote,
   Polaroid,
   RecordPlayer,
+  Disintegrate,
   useLetterPages,
 } from '../components';
 import { usePrefs } from '../store/prefs';
 import { colors, fonts, springs } from '../theme/tokens';
 import { paperFor } from '../theme/stationery';
-import { getLetter, markLetterRead, setLetterFavorite, setLetterKept } from '../lib/api';
+import { deleteLetter, finishReading, getLetter, markLetterRead, setLetterFavorite, setLetterKept } from '../lib/api';
 import { keys } from '../lib/queryClient';
 import { haptics } from '../lib/haptics';
 import { toast } from '../store/toast';
@@ -66,7 +68,11 @@ function photoOffset(photo) {
 export function ReaderScreen({ route, navigation }) {
   const { letterId, correspondenceId } = route.params;
   const query = useQuery({ queryKey: keys.letter(letterId), queryFn: () => getLetter(letterId) });
-  const letter = query.data;
+  // Once a letter has been shown, keep showing it: when it fades or is burned
+  // the realtime refetch must not cut its ending animation short.
+  const lastShown = useRef(null);
+  if (query.data && !query.data.faded) lastShown.current = query.data;
+  const letter = lastShown.current || query.data;
 
   const title = letter ? (letter.isMine ? 'Your letter' : `From ${letter.senderName}`) : 'Letter';
   const date = letter ? new Date(letter.deliveredAt || letter.sentAt).toLocaleDateString(undefined, { dateStyle: 'long' }) : undefined;
@@ -74,7 +80,9 @@ export function ReaderScreen({ route, navigation }) {
   return (
     <WoodDesk>
       <ScreenHeader title={title} subtitle={date} onBack={() => navigation.goBack()} />
-      {query.isPending ? (
+      {lastShown.current ? (
+        <ReaderContent letter={lastShown.current} correspondenceId={correspondenceId} navigation={navigation} />
+      ) : query.isPending ? (
         <View style={styles.skeletonWrap}>
           <SkeletonLetter />
         </View>
@@ -105,6 +113,10 @@ function ReaderContent({ letter, correspondenceId, navigation }) {
     !letter.isMine && !letter.isRead && !reduceMotion ? 'opening' : 'simple'
   );
   const markedRef = useRef(false);
+  const [ending, setEnding] = useState(null); // null | 'dust' | 'burn'
+  const leaveAction = useRef(null);
+  const finished = useRef(false);
+  const readOnceForMe = letter.lifespan.mode === 'readOnce' && !letter.isMine;
 
   const refreshLists = () => {
     qc.invalidateQueries({ queryKey: keys.lettersOf(correspondenceId) });
@@ -121,6 +133,65 @@ function ReaderContent({ letter, correspondenceId, navigation }) {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [letter.id]);
+
+  // Disappearing letters: block screenshots and screen recording while open.
+  useEffect(() => {
+    if (!letter.willFade) return undefined;
+    const key = `letter-${letter.id}`;
+    ScreenCapture.preventScreenCaptureAsync(key).catch(() => {});
+    return () => {
+      ScreenCapture.allowScreenCaptureAsync(key).catch(() => {});
+    };
+  }, [letter.id, letter.willFade]);
+
+  // Closing a read-once letter: it crumbles to dust, then it's gone for both of you.
+  // (iOS swipe-back can't be intercepted, so it's turned off for these letters.)
+  useEffect(() => {
+    if (!readOnceForMe) return undefined;
+    navigation.setOptions({ gestureEnabled: false });
+    return navigation.addListener('beforeRemove', (e) => {
+      if (finished.current) return;
+      e.preventDefault();
+      leaveAction.current = e.data.action;
+      haptics.medium();
+      finishReading(letter.id)
+        .catch(() => {}) // the server's 15-minute grace period fades it anyway
+        .finally(refreshLists);
+      setEnding('dust');
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [readOnceForMe, letter.id, navigation]);
+
+  const burn = () =>
+    Alert.alert('Burn this letter?', 'It will be gone from both mailboxes, for good.', [
+      { text: 'Keep it', style: 'cancel' },
+      {
+        text: 'Burn',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await deleteLetter(letter.id);
+          } catch (err) {
+            toast(err.message, 'error');
+            return;
+          }
+          haptics.heavy();
+          finished.current = true; // don't crumble a read-once letter on top of burning it
+          setEnding('burn');
+        },
+      },
+    ]);
+
+  const onEndingDone = () => {
+    finished.current = true;
+    if (ending === 'burn') {
+      qc.removeQueries({ queryKey: keys.letter(letter.id) });
+      refreshLists();
+      toast('The letter has burned away.', 'info', 2200);
+    }
+    if (leaveAction.current) navigation.dispatch(leaveAction.current);
+    else navigation.goBack();
+  };
 
   // Quick open for letters already read (and the fade-in after the full opening).
   const seal = useSharedValue(phase === 'simple' ? 1 : 0);
@@ -170,13 +241,26 @@ function ReaderContent({ letter, correspondenceId, navigation }) {
         )}
 
         <Animated.View style={paperStyle}>
-          <HandwrittenLetter letter={letter} header={header} />
+          <Disintegrate mode={ending} onDone={onEndingDone}>
+            <HandwrittenLetter letter={letter} header={header} />
+          </Disintegrate>
         </Animated.View>
 
-        <Animated.View style={paperStyle}>
+        <Animated.View style={[paperStyle, ending && styles.hidden]}>
+          {letter.scheduled && (
+            <Text style={styles.fadeNote}>
+              ✉ Waiting at the post office. Arrives {new Date(letter.deliverAt).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}.
+            </Text>
+          )}
           {letter.willFade && (
             <Text style={styles.fadeNote}>
-              ⏳ {letter.lifespan.mode === 'readOnce' ? 'Meant to be read once.' : `Fades ${letter.lifespan.days} days after reading.`}
+              ⏳{' '}
+              {letter.lifespan.mode === 'readOnce'
+                ? letter.isMine
+                  ? 'Read once: it fades when they close it.'
+                  : 'Read once: it will crumble away when you close it.'
+                : `Fades ${letter.lifespan.days} ${letter.lifespan.days === 1 ? 'day' : 'days'} after it’s first read.`}
+              {'\n'}Screenshots are blocked; photos taken with another device can’t be prevented.
             </Text>
           )}
 
@@ -230,6 +314,15 @@ function ReaderContent({ letter, correspondenceId, navigation }) {
                 />
               )}
             </View>
+            <BrassButton
+              title="Burn this letter"
+              icon="🔥"
+              variant="leather"
+              size="sm"
+              onPress={burn}
+              accessibilityHint="Deletes it from both mailboxes"
+              style={styles.burn}
+            />
           </View>
         </Animated.View>
       </ScrollView>
@@ -258,10 +351,12 @@ const styles = StyleSheet.create({
   faded: { paddingTop: 60 },
   sealOverlay: { position: 'absolute', top: 120, left: 0, right: 0, alignItems: 'center', zIndex: 5 },
   photo: { alignItems: 'flex-end', paddingRight: 24, marginBottom: -40, marginTop: 4, zIndex: 3, elevation: 10 },
-  fadeNote: { textAlign: 'center', marginTop: 12, fontFamily: fonts.bodyItalic, fontSize: 14, color: colors.textOnWoodMuted },
+  fadeNote: { textAlign: 'center', marginTop: 12, marginHorizontal: 24, fontFamily: fonts.bodyItalic, fontSize: 14, lineHeight: 20, color: colors.textOnWoodMuted },
   player: { alignItems: 'center', marginTop: 20 },
   actions: { paddingHorizontal: 24, marginTop: 20 },
   action: { marginBottom: 12 },
   row: { flexDirection: 'row', justifyContent: 'center' },
   rowButton: { flex: 1, marginHorizontal: 6 },
+  burn: { marginTop: 12, alignSelf: 'center' },
+  hidden: { opacity: 0 },
 });

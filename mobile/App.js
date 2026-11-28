@@ -17,7 +17,9 @@ import { queryClient } from './src/lib/queryClient';
 import { startAuthListener, useAuth } from './src/store/auth';
 import { usePrefs } from './src/store/prefs';
 import { loadSpotifyState } from './src/lib/spotifyRemote';
-import { joinCodeFromUrl, usePendingJoin } from './src/store/pending';
+import * as Notifications from 'expo-notifications';
+import { joinCodeFromUrl, usePendingJoin, usePendingLetter } from './src/store/pending';
+import { letterFromNotification } from './src/lib/push';
 import { RootNavigator } from './src/navigation/RootNavigator';
 import { LaunchScreen } from './src/screens/LaunchScreen';
 import { WELCOME_SEEN_KEY } from './src/screens/WelcomeScreen';
@@ -65,9 +67,19 @@ export default function App() {
     };
     Linking.getInitialURL().then(handleUrl).catch(() => {});
     const sub = Linking.addEventListener('url', ({ url }) => handleUrl(url));
+
+    // Tapping a "letter has arrived" notification opens that letter.
+    const openLetter = (response) => {
+      const letter = letterFromNotification(response);
+      if (letter) usePendingLetter.getState().setLetter(letter);
+    };
+    Notifications.getLastNotificationResponseAsync().then(openLetter).catch(() => {});
+    const tapSub = Notifications.addNotificationResponseReceivedListener(openLetter);
+
     return () => {
       clearTimeout(t);
       sub.remove();
+      tapSub.remove();
     };
   }, []);
 

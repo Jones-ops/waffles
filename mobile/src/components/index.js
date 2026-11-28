@@ -1,6 +1,7 @@
 // Waffles component library.
 export { BrassButton } from './BrassButton';
 export { BrassToggle } from './BrassToggle';
+export { Disintegrate } from './Disintegrate';
 export { DrawerSheet } from './DrawerSheet';
 export { EmptyState } from './EmptyState';
 export { Envelope, ENVELOPE_HEIGHT } from './Envelope';
@@ -14,6 +15,7 @@ export { OrbitLoader } from './OrbitLoader';
 export { PaperNote } from './PaperNote';
 export { PaperSheet } from './PaperSheet';
 export { Polaroid } from './Polaroid';
+export { PostageDrawer, describePostage, lifespanId } from './PostageDrawer';
 export { LetterOpening } from './envelope/LetterOpening';
 export { SealAndSend } from './envelope/SealAndSend';
 export { RecordPlayer } from './music/RecordPlayer';

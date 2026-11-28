@@ -38,8 +38,18 @@ With reduced motion on, the opening and sealing animations become fades, and pag
 
 **Limits:** neither Spotify API offers volume control, so music starts right after the letter opens rather than fading in, and auto-play can be turned off instead. Previews are fixed 30-second clips, so a start point later than the clip only applies to full playback.
 
+**Built: Delivery and lifespan (step 4)**
+- **Postage:** the composer's postage drawer sets when a letter arrives and how long it lasts.
+  - Delivery: instantly, in 1 hour, or tomorrow at 8:00 in the recipient's time zone. The app records each person's time zone.
+  - Lifespan: kept forever, read once, or fades 1, 7 or 30 days after it's first read.
+- **Scheduled delivery:** a `pg_cron` job runs every minute. It releases due letters and fades expired ones. Until delivery, the recipient can't see the letter at all, and the sender sees "Arrives Sat 8:00" on the envelope.
+- **Push notifications:** "A letter from ___ has arrived ✉️" is sent by a database trigger the moment a letter is delivered, through `pg_net` and Expo's push service. Tapping the notification opens the letter. In-app, the pinned-note toast announces it instead. A Settings toggle turns notifications off.
+- **Disappearing letters:** sealed in black wax, can't be kept, and screenshots or recordings are blocked while one is open (`expo-screen-capture`). The app explains that photos taken with another device can't be prevented.
+  - **Read once:** the letter crumbles to dust when the reader closes it. The words, song and photo are then removed from the database for both people. A 15-minute grace period covers an app that closes mid-read.
+- **Burning:** either person can burn a letter, which deletes it, unless it was kept. It burns in from the edges with an ember rim.
+- **Photo cleanup:** photos from faded or burned letters, and photos left in abandoned drafts after 3 days, are removed by the `cleanup-photos` Edge Function. The scheduled job calls it with a secret kept in Supabase Vault.
+
 **Next:**
-4. Scheduled delivery with pg_cron, push notifications, read-once and fading letters, screenshot blocking
 5. Sounds, haptics settings, candlelight dark mode, PDF export, offline send queue, accessibility and performance pass
 
 Read-once and fading letters can already be stored and are displayed with a black seal and ⏳ badge, but they don't disappear yet. That arrives in step 4. The app currently sends every letter as "keep forever, deliver instantly".
@@ -60,7 +70,7 @@ mobile (Expo)                         Supabase
 - A photo can't be deleted once it has been sent.
 - `send_letter` checks that the photo exists, belongs to the sender and this correspondence, and isn't already attached to another letter.
 
-Removing or replacing a photo in a draft deletes the unsent file. A photo left in a draft you abandon stays in storage; cleaning those up is planned for step 4's scheduled jobs.
+Removing or replacing a photo in a draft deletes the unsent file. Photos left in abandoned drafts, or belonging to faded and burned letters, are removed by the `cleanup-photos` Edge Function.
 
 **Security.** Every table has row-level security, so a user only ever sees:
 - correspondences they belong to
@@ -149,6 +159,13 @@ cp supabase/functions/.env.example supabase/functions/.env   # fill in client ID
 npx supabase secrets set --env-file supabase/functions/.env --project-ref <project-ref>
 npx supabase functions deploy spotify-search --project-ref <project-ref>
 npx supabase functions deploy spotify-token --project-ref <project-ref> --no-verify-jwt
+npx supabase functions deploy cleanup-photos --project-ref <project-ref> --no-verify-jwt
+```
+
+`CRON_SECRET` in that `.env` must match the Vault secret `waffles_cron_secret`. The database's scheduled job sends that secret to `cleanup-photos`, along with a second Vault secret, `waffles_functions_url` (`https://<project-ref>.supabase.co/functions/v1`). To set both on a new project, run this in the SQL editor:
+```sql
+select vault.create_secret('https://<project-ref>.supabase.co/functions/v1', 'waffles_functions_url');
+select vault.create_secret('<the CRON_SECRET value>', 'waffles_cron_secret');
 ```
 
 **3. Give the app the Client ID** (it's public). Set `EXPO_PUBLIC_SPOTIFY_CLIENT_ID` in `mobile/.env`, then make a new development build. Without it, songs still work as embed previews.
@@ -156,6 +173,14 @@ npx supabase functions deploy spotify-token --project-ref <project-ref> --no-ver
 **Tests:** `node --test supabase/functions/_shared/` runs the Edge Function logic against a mocked Spotify. It covers token caching, retry, validation, and that only the swap server ever sees the secret.
 
 Change `com.waffles.app` in [mobile/app.json](mobile/app.json) to an ID you own before your first store build.
+
+## Push notifications setup
+
+The database sends pushes through Expo's push service, so devices need an Expo push token:
+1. **Link an EAS project:** run `cd mobile && npx eas-cli@latest init`. This adds `extra.eas.projectId` to the config; without it the app skips push registration.
+2. **Android:** create a Firebase project and add an Android app with package `com.waffles.app`. Put its `google-services.json` in `mobile/`, set `"googleServicesFile": "./google-services.json"` under `expo.android` in `app.json`, and upload the FCM V1 service-account key with `npx eas-cli credentials`.
+3. **iOS:** EAS creates the APNs key during `eas build` when you sign in with your Apple Developer account.
+4. **Rebuild:** make a new development build. Pushes only arrive on real phones, not simulators.
 
 ## Release builds (EAS)
 

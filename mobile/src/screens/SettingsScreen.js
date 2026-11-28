@@ -4,7 +4,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WoodDesk, ScreenHeader, PaperSheet, BrassButton, BrassToggle, RuledInput, SpotifyMark } from '../components';
 import { colors, fonts } from '../theme/tokens';
-import { signOut } from '../lib/api';
+import { signOut, updateProfile } from '../lib/api';
+import { registerForPush, unregisterPush } from '../lib/push';
 import { supabase } from '../lib/supabase';
 import { connectSpotify, disconnectSpotify, remoteSupported, useSpotify } from '../lib/spotifyRemote';
 import { useAuth } from '../store/auth';
@@ -28,6 +29,22 @@ export function SettingsScreen({ navigation }) {
   const [saving, setSaving] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [connecting, setConnecting] = useState(false);
+  const notificationsOn = profile?.settings?.notifications !== false;
+
+  const setNotifications = async (on) => {
+    try {
+      await updateProfile(user.id, { settings: { ...(profile?.settings || {}), notifications: on } });
+      await loadProfile();
+    } catch (err) {
+      toast(err.message, 'error');
+      return;
+    }
+    if (!on) return;
+    const { status } = await registerForPush(user.id);
+    if (status === 'denied') toast('Allow notifications for Waffles in your phone’s settings.', 'info', 4000);
+    if (status === 'no_project') toast('Notifications need this build to be linked to an EAS project.', 'info', 4000);
+    if (status === 'simulator') toast('Notifications only work on a real phone.', 'info', 3000);
+  };
 
   const saveName = async () => {
     const trimmed = name.trim();
@@ -60,6 +77,7 @@ export function SettingsScreen({ navigation }) {
 
   const logOut = async () => {
     setSigningOut(true);
+    await unregisterPush(user.id);
     await disconnectSpotify();
     await signOut();
     qc.clear();
@@ -109,6 +127,13 @@ export function SettingsScreen({ navigation }) {
             <View style={styles.toggle}>
               <BrassToggle value={autoplaySongs} onValueChange={(v) => setPref('autoplaySongs', v)} label="Play songs when a letter opens" />
             </View>
+          </View>
+        </PaperSheet>
+
+        <PaperSheet paper="cream" style={[styles.sheet, styles.gap]}>
+          <View style={styles.inner}>
+            <Text style={styles.heading}>Notifications</Text>
+            <BrassToggle value={notificationsOn} onValueChange={setNotifications} label="Tell me when a letter arrives" />
           </View>
         </PaperSheet>
 

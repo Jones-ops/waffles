@@ -55,6 +55,18 @@ const AUTH_STUB = `
   );
   alter table storage.objects enable row level security;
   grant select, insert, delete on storage.objects to authenticated;
+
+  -- Stand-ins for pg_net, pg_cron and Vault: record what would be sent/scheduled
+  create schema net;
+  create table net.calls (id bigserial primary key, url text, body jsonb, headers jsonb);
+  create function net.http_post(url text, body jsonb default '{}', params jsonb default '{}', headers jsonb default '{}', timeout_milliseconds integer default 5000)
+    returns bigint language sql as $$ insert into net.calls (url, body, headers) values ($1, $2, $4) returning id $$;
+  create schema cron;
+  create table cron.jobs (name text primary key, schedule text, command text);
+  create function cron.schedule(job_name text, schedule text, command text) returns bigint language sql as
+    $$ insert into cron.jobs values ($1, $2, $3) on conflict (name) do update set schedule = excluded.schedule, command = excluded.command returning 1::bigint $$;
+  create schema vault;
+  create table vault.decrypted_secrets (name text primary key, decrypted_secret text);
 `;
 
 let db;
@@ -343,4 +355,170 @@ test('music: metadata only, album art only from Spotify’s CDN', async () => {
   await rejects(send({ ...base, spotifyUri: 'spotify:track:somethingElse1' }), /song/);
   await rejects(send({ ...base, title: 'x'.repeat(301) }), /song/);
   await rejects(send({ ...base, loop: 'yes' }), /song/);
+});
+
+// ---- Step 4: delivery, push, lifespan, cleanup ---------------------------------
+
+async function pair(a, b) {
+  const { id, inviteCode } = await rpc(a, `public.create_correspondence()`);
+  await rpc(b, `public.join_correspondence($1)`, [inviteCode]);
+  return id;
+}
+const sendWith = (user, cid, { body = 'hello', delivery = 'instant', mode = 'forever', days = null, photo = null } = {}) =>
+  rpc(user, `public.send_letter($1, 'Hi,', $2, '', '', '{}', null, null, $3, $4, $5, $6)`, [cid, body, photo, delivery, mode, days]);
+const pushes = async (letterId) =>
+  (await db.query(`select body from net.calls where url like '%exp.host%' and body->'data'->>'letterId' = $1`, [letterId])).rows.map((r) => r.body);
+
+test('cron job is scheduled every minute', async () => {
+  const { rows } = await db.query(`select schedule, command from cron.jobs where name = 'waffles-scheduled-jobs'`);
+  assert.deepEqual(rows[0], { schedule: '* * * * *', command: 'select public.run_scheduled_jobs()' });
+});
+
+test('scheduled delivery: hidden until due, then delivered with a push', async () => {
+  const mo = await newUser('Mo', 'mo@example.com');
+  const nia = await newUser('Nia', 'nia@example.com');
+  await db.query(`update public.profiles set push_token = 'ExponentPushToken[abc123]' where id = $1`, [nia]);
+  const cid = await pair(mo, nia);
+
+  const later = await sendWith(mo, cid, { delivery: 'hour' });
+  assert.equal(later.scheduled, true);
+  const due = new Date(later.deliverAt) - new Date(later.sentAt);
+  assert.ok(Math.abs(due - 3600_000) < 5000, 'about an hour from now');
+  assert.equal((await rpc(nia, `public.list_letters($1)`, [cid])).letters.length, 0, 'recipient can’t see it yet');
+  assert.equal((await rpc(nia, `public.list_correspondences()`))[0].unreadCount, 0);
+  await rejects(rpc(nia, `public.get_letter($1)`, [later.id]), /can’t be found/);
+  assert.equal((await pushes(later.id)).length, 0, 'no push before delivery');
+  assert.equal((await rpc(mo, `public.list_letters($1)`, [cid])).letters[0].scheduled, true, 'sender sees it as scheduled');
+
+  // Not yet due: the job leaves it alone
+  await db.query(`select public.run_scheduled_jobs()`);
+  assert.equal((await rpc(nia, `public.list_letters($1)`, [cid])).letters.length, 0);
+
+  // Time passes
+  await db.query(`update public.letters set deliver_at = now() - interval '1 second' where id = $1`, [later.id]);
+  const result = (await db.query(`select public.run_scheduled_jobs() as r`)).rows[0].r;
+  assert.ok(result.delivered >= 1);
+  assert.equal((await rpc(nia, `public.list_letters($1)`, [cid])).letters.length, 1);
+  const [push] = await pushes(later.id);
+  assert.equal(push.to, 'ExponentPushToken[abc123]');
+  assert.equal(push.body, 'A letter from Mo has arrived ✉️');
+  assert.equal(push.data.correspondenceId, cid);
+
+  // Instant letters push right away; no duplicate on later updates
+  const now = await sendWith(mo, cid);
+  assert.equal((await pushes(now.id)).length, 1);
+  await db.query(`select public.run_scheduled_jobs()`);
+  assert.equal((await pushes(now.id)).length, 1);
+
+  // Notifications off, or a malformed token: no push
+  await db.query(`update public.profiles set settings = settings || '{"notifications": false}' where id = $1`, [nia]);
+  assert.equal((await pushes((await sendWith(mo, cid)).id)).length, 0);
+  await db.query(`update public.profiles set settings = settings || '{"notifications": true}', push_token = 'https://evil.example' where id = $1`, [nia]);
+  assert.equal((await pushes((await sendWith(mo, cid)).id)).length, 0);
+
+  // The sender never gets pushed about their own letter
+  await db.query(`update public.profiles set push_token = 'ExponentPushToken[mo]' where id = $1`, [mo]);
+  await sendWith(mo, cid);
+  const ownPushes = (await db.query(`select count(*)::int as n from net.calls where body->>'to' = 'ExponentPushToken[mo]'`)).rows[0].n;
+  assert.equal(ownPushes, 0);
+});
+
+test('tomorrow morning means 8:00 in the recipient’s time zone', async () => {
+  const oz = await newUser('Oz', 'oz@example.com');
+  const pia = await newUser('Pia', 'pia@example.com');
+  await as(pia, `update public.profiles set timezone = 'Asia/Tokyo' where id = $1`, [pia]);
+  await rejects(as(pia, `update public.profiles set timezone = 'Mars/Olympus' where id = $1`, [pia]), /Unknown time zone/);
+  const cid = await pair(oz, pia);
+  const l = await sendWith(oz, cid, { delivery: 'morning' });
+  const { rows } = await db.query(
+    `select extract(hour from ($1::timestamptz at time zone 'Asia/Tokyo'))::int as h,
+            ($1::timestamptz at time zone 'Asia/Tokyo')::date - (now() at time zone 'Asia/Tokyo')::date as days`,
+    [l.deliverAt]
+  );
+  assert.deepEqual(rows[0], { h: 8, days: 1 });
+  await rejects(sendWith(oz, cid, { delivery: 'next-week' }), /when the letter should arrive/);
+});
+
+test('read once: readable during the visit, gone for both afterwards', async () => {
+  const quin = await newUser('Quin', 'quin@example.com');
+  const rae = await newUser('Rae', 'rae@example.com');
+  const cid = await pair(quin, rae);
+  const path = `${cid}/${quin}/${(await db.query(`select gen_random_uuid()::text as u`)).rows[0].u}.jpg`;
+  await as(quin, `insert into storage.objects (bucket_id, name) values ('letter-photos', $1)`, [path]);
+
+  const l = await sendWith(quin, cid, { body: 'only once', mode: 'readOnce', photo: JSON.stringify({ path, width: 10, height: 10 }) });
+  assert.equal(l.willFade, true);
+  await rejects(as(rae, `select public.set_letter_kept($1, true)`, [l.id]), /can’t be kept/);
+
+  // Opening starts a 15-minute grace period; the text is still there
+  await as(rae, `select public.mark_letter_read($1)`, [l.id]);
+  const open = await rpc(rae, `public.get_letter($1)`, [l.id]);
+  assert.equal(open.body, 'only once');
+  const grace = new Date(open.expiresAt) - new Date(open.readAt);
+  assert.ok(Math.abs(grace - 15 * 60_000) < 5000);
+
+  // The sender closing it does nothing; the reader closing it fades it
+  assert.equal((await rpc(quin, `public.finish_reading($1)`, [l.id])).faded, false);
+  assert.equal((await rpc(rae, `public.finish_reading($1)`, [l.id])).faded, true);
+  for (const who of [rae, quin]) {
+    const gone = await rpc(who, `public.get_letter($1)`, [l.id]);
+    assert.equal(gone.faded, true);
+    assert.equal(gone.body, undefined);
+    assert.equal(gone.hasPhoto, false);
+  }
+  assert.equal((await db.query(`select body from public.letters where id = $1`, [l.id])).rows[0].body, '', 'content removed from the database');
+  assert.equal((await db.query(`select count(*)::int as n from public.storage_cleanup where path = $1`, [path])).rows[0].n, 1, 'photo queued for removal');
+  assert.equal((await rpc(rae, `public.list_letters($1, 'all', 'once')`, [cid])).letters.length, 0, 'search no longer finds it');
+});
+
+test('fades after N days, via the scheduled job', async () => {
+  const sol = await newUser('Sol', 'sol@example.com');
+  const tam = await newUser('Tam', 'tam@example.com');
+  const cid = await pair(sol, tam);
+  await rejects(sendWith(sol, cid, { mode: 'fadeAfter', days: 3 }), /how long the letter lasts/);
+  await rejects(sendWith(sol, cid, { mode: 'fadeAfter' }), /how long the letter lasts/);
+  await rejects(sendWith(sol, cid, { mode: 'readOnce', days: 7 }), /how long the letter lasts/);
+
+  const l = await sendWith(sol, cid, { mode: 'fadeAfter', days: 7 });
+  assert.equal(l.expiresAt, null, 'the clock starts when it is read');
+  await as(tam, `select public.mark_letter_read($1)`, [l.id]);
+  const read = await rpc(tam, `public.get_letter($1)`, [l.id]);
+  assert.ok(Math.abs(new Date(read.expiresAt) - new Date(read.readAt) - 7 * 86400_000) < 5000);
+  assert.equal((await rpc(tam, `public.finish_reading($1)`, [l.id])).faded, false, 'only read-once letters end on close');
+
+  await db.query(`select public.run_scheduled_jobs()`);
+  assert.equal((await rpc(tam, `public.get_letter($1)`, [l.id])).faded, false);
+  await db.query(`update public.letters set expires_at = now() - interval '1 second' where id = $1`, [l.id]);
+  await db.query(`select public.run_scheduled_jobs()`);
+  assert.equal((await rpc(tam, `public.get_letter($1)`, [l.id])).faded, true);
+
+  // Forever letters never fade, even with an expiry set by hand
+  const keep = await sendWith(sol, cid);
+  await db.query(`update public.letters set expires_at = now() - interval '1 day' where id = $1`, [keep.id]);
+  await db.query(`select public.run_scheduled_jobs()`);
+  assert.equal((await rpc(tam, `public.get_letter($1)`, [keep.id])).faded, false);
+});
+
+test('photo cleanup: server-only functions, pinged when secrets exist', async () => {
+  const uma = await newUser('Uma', 'uma@example.com');
+  await rejects(as(uma, `select * from public.photos_to_clean()`), /permission denied/);
+  await rejects(as(uma, `select public.run_scheduled_jobs()`), /permission denied/);
+  await rejects(as(uma, `select * from public.storage_cleanup`), /permission denied/);
+
+  await db.query(`insert into public.storage_cleanup (path) values ('a/b/c.jpg') on conflict do nothing`);
+  await db.exec('set role service_role');
+  const paths = (await db.query(`select * from public.photos_to_clean()`)).rows.map((r) => Object.values(r)[0]);
+  await db.query(`select public.photos_cleaned($1)`, [['a/b/c.jpg']]);
+  await db.exec('reset role');
+  assert.ok(paths.includes('a/b/c.jpg'));
+  assert.equal((await db.query(`select count(*)::int as n from public.storage_cleanup where path = 'a/b/c.jpg'`)).rows[0].n, 0);
+
+  // Without Vault secrets nothing is pinged; with them, the function is called with the secret header
+  await db.query(`insert into public.storage_cleanup (path) values ('x/y/z.jpg')`);
+  assert.equal((await db.query(`select public.run_scheduled_jobs() as r`)).rows[0].r.cleanupPinged, false);
+  await db.query(`insert into vault.decrypted_secrets values ('waffles_functions_url', 'https://proj.supabase.co/functions/v1'), ('waffles_cron_secret', 's3cret')`);
+  assert.equal((await db.query(`select public.run_scheduled_jobs() as r`)).rows[0].r.cleanupPinged, true);
+  const call = (await db.query(`select url, headers from net.calls where url like '%cleanup-photos' order by id desc limit 1`)).rows[0];
+  assert.equal(call.url, 'https://proj.supabase.co/functions/v1/cleanup-photos');
+  assert.equal(call.headers['x-cron-secret'], 's3cret');
 });

@@ -36,11 +36,17 @@ function EnvelopeImpl({ letter, onPress, onLongPress }) {
   const postmark = `${String(date.getDate()).padStart(2, '0')} ${MONTHS[date.getMonth()]}`;
   const sealColor = letter.willFade ? colors.waxBlack : letter.isMine ? colors.waxBurgundy : colors.waxRed;
   const unread = !letter.isMine && !letter.isRead;
-  const who = letter.isMine ? 'You wrote' : `From ${letter.senderName}`;
+  const who = letter.faded ? 'Faded away' : letter.isMine ? 'You wrote' : `From ${letter.senderName}`;
+  const arrives =
+    letter.scheduled && letter.deliverAt
+      ? `Arrives ${new Date(letter.deliverAt).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}`
+      : null;
 
   const label = [
     letter.isMine ? 'Letter you sent' : `Letter from ${letter.senderName}`,
     date.toLocaleDateString(),
+    letter.faded ? 'this letter was read and has faded away' : null,
+    arrives ? `scheduled, ${arrives.toLowerCase()}` : null,
     unread ? 'unread' : letter.isMine ? (letter.isRead ? 'read by them' : 'not yet opened by them') : 'read',
     letter.hasPhoto ? 'with a photo' : null,
     letter.hasMusic ? 'with a song' : null,
@@ -51,7 +57,7 @@ function EnvelopeImpl({ letter, onPress, onLongPress }) {
     .join(', ');
 
   return (
-    <Animated.View style={[styles.wrap, animated]}>
+    <Animated.View style={[styles.wrap, letter.faded && styles.faded, animated]}>
       <Animated.View style={[styles.shadow, shadowStyle]} />
       <Pressable
         onPress={onPress}
@@ -120,9 +126,12 @@ function EnvelopeImpl({ letter, onPress, onLongPress }) {
         </View>
 
         <View style={styles.footer} pointerEvents="none">
-          <Text style={[styles.name, unread && styles.nameUnread]} numberOfLines={1}>
-            {who}
-          </Text>
+          <View style={styles.nameCol}>
+            <Text style={[styles.name, unread && styles.nameUnread]} numberOfLines={1}>
+              {who}
+            </Text>
+            {arrives ? <Text style={styles.arrives}>✉ {arrives}</Text> : null}
+          </View>
           <View style={styles.badges}>
             {letter.hasPhoto && (
               <View style={[styles.badge, styles.badgeDark]}>
@@ -171,7 +180,10 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
     justifyContent: 'space-between',
   },
-  name: { fontFamily: 'Caveat', fontSize: 26, color: colors.inkNavy, maxWidth: '70%' },
+  faded: { opacity: 0.6 },
+  nameCol: { maxWidth: '70%' },
+  name: { fontFamily: 'Caveat', fontSize: 26, color: colors.inkNavy },
+  arrives: { fontFamily: 'Lora-Italic', fontSize: 12, color: '#3E2A1A' },
   nameUnread: { color: '#121A2E' },
   badges: { flexDirection: 'row' },
   badge: {

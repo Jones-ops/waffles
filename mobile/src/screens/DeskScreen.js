@@ -10,7 +10,8 @@ import { listCorrespondences } from '../lib/api';
 import { keys } from '../lib/queryClient';
 import { haptics } from '../lib/haptics';
 import { useAuth } from '../store/auth';
-import { usePendingJoin } from '../store/pending';
+import { usePendingJoin, usePendingLetter } from '../store/pending';
+import { registerForPush, syncTimezone } from '../lib/push';
 
 /** One correspondence as a desk drawer: brass handle, paper label, wax unread badge. */
 function Drawer({ item, onPress }) {
@@ -72,6 +73,24 @@ export function DeskScreen({ navigation }) {
   const pendingCode = usePendingJoin((s) => s.code);
   const clearPending = usePendingJoin((s) => s.clear);
   const query = useQuery({ queryKey: keys.desk, queryFn: listCorrespondences });
+  const userId = useAuth((s) => s.user?.id);
+  const pendingLetter = usePendingLetter((s) => s.letter);
+  const clearPendingLetter = usePendingLetter((s) => s.clear);
+
+  // Once per sign-in: record the time zone and register for letter notifications.
+  useEffect(() => {
+    if (!userId) return;
+    syncTimezone(userId);
+    registerForPush(userId);
+  }, [userId]);
+
+  // A notification was tapped: open that letter (back leads to its mailbox).
+  useEffect(() => {
+    if (!pendingLetter) return;
+    clearPendingLetter();
+    navigation.navigate('Mailbox', { correspondenceId: pendingLetter.correspondenceId, partnerName: null });
+    navigation.navigate('Reader', pendingLetter);
+  }, [pendingLetter, clearPendingLetter, navigation]);
 
   // An invite link opened the app: go straight to joining.
   useEffect(() => {

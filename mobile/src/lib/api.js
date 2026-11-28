@@ -81,7 +81,11 @@ function authError(error) {
 // ---- Profile ----------------------------------------------------------------
 
 export async function fetchProfile(userId) {
-  return table(supabase.from('profiles').select('id, name, settings, created_at').eq('id', userId).single());
+  return table(supabase.from('profiles').select('id, name, settings, timezone, created_at').eq('id', userId).single());
+}
+
+export function updateProfile(userId, patch) {
+  return table(supabase.from('profiles').update(patch).eq('id', userId));
 }
 
 // ---- Correspondences ------------------------------------------------------------
@@ -106,7 +110,16 @@ export function listLetters({ correspondenceId, filter = 'all', query = '', curs
 
 export const getLetter = (id) => rpc('get_letter', { p_letter_id: id });
 
-export function sendLetter({ correspondenceId, content, style, music = null, replyToId = null, photo = null }) {
+export function sendLetter({
+  correspondenceId,
+  content,
+  style,
+  music = null,
+  replyToId = null,
+  photo = null,
+  delivery = 'instant',
+  lifespan = { mode: 'forever' },
+}) {
   return rpc('send_letter', {
     p_correspondence_id: correspondenceId,
     p_greeting: content.greeting || '',
@@ -117,10 +130,15 @@ export function sendLetter({ correspondenceId, content, style, music = null, rep
     p_music: music,
     p_reply_to_id: replyToId,
     p_photo: photo ? { path: photo.path, width: photo.width, height: photo.height } : null,
+    p_delivery: delivery,
+    p_lifespan_mode: lifespan.mode,
+    p_lifespan_days: lifespan.mode === 'fadeAfter' ? lifespan.days : null,
   });
 }
 
 export const markLetterRead = (id) => rpc('mark_letter_read', { p_letter_id: id });
+/** Ends a read-once letter as the reader closes it. */
+export const finishReading = (id) => rpc('finish_reading', { p_letter_id: id });
 export const setLetterFavorite = (id, favorite) => rpc('set_letter_favorite', { p_letter_id: id, p_favorite: favorite });
 export const setLetterKept = (id, kept) => rpc('set_letter_kept', { p_letter_id: id, p_kept: kept });
 export const deleteLetter = (id) => rpc('delete_letter', { p_letter_id: id });
@@ -134,7 +152,7 @@ export async function fetchDraft(correspondenceId, userId) {
   return rows[0] || null;
 }
 
-export function saveDraft({ correspondenceId, userId, content, style, replyToId, photo, music, updatedAt }) {
+export function saveDraft({ correspondenceId, userId, content, style, replyToId, photo, music, delivery, lifespan, updatedAt }) {
   return table(
     supabase.from('drafts').upsert({
       correspondence_id: correspondenceId,
@@ -144,6 +162,8 @@ export function saveDraft({ correspondenceId, userId, content, style, replyToId,
       reply_to_id: replyToId || null,
       photo: photo ? { path: photo.path, width: photo.width, height: photo.height } : null,
       music: music || null,
+      delivery: delivery || 'instant',
+      lifespan: lifespan || { mode: 'forever' },
       updated_at: updatedAt,
     })
   );
