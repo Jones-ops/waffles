@@ -12,6 +12,7 @@ import Animated, {
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import { Texture } from './Texture';
 import { haptics } from '../lib/haptics';
+import { playSound } from '../lib/sounds';
 import { colors } from '../theme/tokens';
 
 const TURN_THRESHOLD = 0.4;
@@ -42,6 +43,7 @@ export function PageCurl({ pages, width, height, index, onIndexChange, paperColo
 
   const commit = (next) => {
     haptics.light();
+    playSound('rustle');
     onIndexChange(next);
   };
 

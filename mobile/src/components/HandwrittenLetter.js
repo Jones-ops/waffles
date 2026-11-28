@@ -3,7 +3,8 @@ import { PixelRatio, ScrollView, StyleSheet, Text, View, useWindowDimensions } f
 import { PaperSheet } from './PaperSheet';
 import { colors, fonts } from '../theme/tokens';
 import { fontFor, inkFor, paperFor, sizeFor, signatureFontFor } from '../theme/stationery';
-import { useReducedMotion } from 'react-native-reanimated';
+
+import { useReducedMotion } from '../lib/motion';
 import { PageCurl } from './PageCurl';
 import { measurePage, paginateLetter, pageText, wordJitter } from '../lib/handwriting';
 

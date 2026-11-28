@@ -6,13 +6,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, {
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   withDelay,
   withSequence,
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
+import { useReducedMotion } from '../lib/motion';
 import {
   WoodDesk,
   ScreenHeader,
@@ -37,6 +37,7 @@ import { deleteLetter, finishReading, getLetter, markLetterRead, setLetterFavori
 import { keys } from '../lib/queryClient';
 import { haptics } from '../lib/haptics';
 import { toast } from '../store/toast';
+import { exportLetterPdf, shareLetterImage } from '../lib/exportBook';
 
 /** Optimistic on/off toggle for a per-person mark (favourite, keep). */
 function useLetterToggle(letterId, fn, field, onSettled) {
@@ -114,6 +115,8 @@ function ReaderContent({ letter, correspondenceId, navigation }) {
   );
   const markedRef = useRef(false);
   const [ending, setEnding] = useState(null); // null | 'dust' | 'burn'
+  const [exporting, setExporting] = useState(null); // null | 'image' | 'pdf'
+  const pageRef = useRef(null);
   const leaveAction = useRef(null);
   const finished = useRef(false);
   const readOnceForMe = letter.lifespan.mode === 'readOnce' && !letter.isMine;
@@ -182,6 +185,18 @@ function ReaderContent({ letter, correspondenceId, navigation }) {
       },
     ]);
 
+  const runExport = async (kind) => {
+    setExporting(kind);
+    try {
+      if (kind === 'image') await shareLetterImage(pageRef, letter);
+      else await exportLetterPdf(letter);
+    } catch (err) {
+      toast(err.message || 'Couldn’t export the letter.', 'error');
+    } finally {
+      setExporting(null);
+    }
+  };
+
   const onEndingDone = () => {
     finished.current = true;
     if (ending === 'burn') {
@@ -242,7 +257,9 @@ function ReaderContent({ letter, correspondenceId, navigation }) {
 
         <Animated.View style={paperStyle}>
           <Disintegrate mode={ending} onDone={onEndingDone}>
-            <HandwrittenLetter letter={letter} header={header} />
+            <View ref={pageRef} collapsable={false}>
+              <HandwrittenLetter letter={letter} header={header} />
+            </View>
           </Disintegrate>
         </Animated.View>
 
@@ -314,6 +331,29 @@ function ReaderContent({ letter, correspondenceId, navigation }) {
                 />
               )}
             </View>
+            {!letter.willFade && (
+              <View style={[styles.row, styles.exportRow]}>
+                <BrassButton
+                  title="Share image"
+                  variant="leather"
+                  size="sm"
+                  loading={exporting === 'image'}
+                  disabled={Boolean(exporting)}
+                  onPress={() => runExport('image')}
+                  accessibilityHint="Shares this page as a picture"
+                  style={styles.rowButton}
+                />
+                <BrassButton
+                  title="Save as PDF"
+                  variant="leather"
+                  size="sm"
+                  loading={exporting === 'pdf'}
+                  disabled={Boolean(exporting)}
+                  onPress={() => runExport('pdf')}
+                  style={styles.rowButton}
+                />
+              </View>
+            )}
             <BrassButton
               title="Burn this letter"
               icon="🔥"
@@ -358,5 +398,6 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', justifyContent: 'center' },
   rowButton: { flex: 1, marginHorizontal: 6 },
   burn: { marginTop: 12, alignSelf: 'center' },
+  exportRow: { marginTop: 10 },
   hidden: { opacity: 0 },
 });

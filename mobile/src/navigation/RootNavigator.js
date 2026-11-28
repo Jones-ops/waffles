@@ -1,10 +1,12 @@
 import { useEffect, useRef } from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useQueryClient } from '@tanstack/react-query';
-import { useReducedMotion } from 'react-native-reanimated';
+
+import { useReducedMotion } from '../lib/motion';
 import { colors } from '../theme/tokens';
 import { useAuth } from '../store/auth';
 import { useRealtime } from '../lib/realtime';
+import { startOutbox } from '../lib/outbox';
 import { WelcomeScreen } from '../screens/WelcomeScreen';
 import { AuthScreen } from '../screens/AuthScreen';
 import { DeskScreen } from '../screens/DeskScreen';
@@ -24,6 +26,11 @@ export function RootNavigator({ welcomeSeen }) {
   const lastUser = useRef(userId);
 
   useRealtime(userId);
+
+  // Letters sealed offline are posted when the connection returns.
+  useEffect(() => {
+    startOutbox(userId || null);
+  }, [userId]);
 
   // Never show one account's cached letters to another.
   useEffect(() => {

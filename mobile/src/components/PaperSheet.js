@@ -5,6 +5,7 @@ import { radius, shadows } from '../theme/tokens';
 import { paperFor } from '../theme/stationery';
 import { mulberry32 } from '../lib/handwriting';
 import { Texture } from './Texture';
+import { useCandlelight } from '../lib/theme';
 
 /**
  * A sheet of paper. Draws rules for lined/grid paper, edge ageing for
@@ -23,6 +24,7 @@ function PaperSheetImpl({
   accessibilityLabel,
 }) {
   const spec = paperFor(paper);
+  const candle = useCandlelight();
   const [size, setSize] = useState({ w: 0, h: 0 });
   const { w, h } = size;
 
@@ -60,7 +62,7 @@ function PaperSheetImpl({
           <Defs>
             <RadialGradient id="edge" cx="0.5" cy="0.45" r="0.75">
               <Stop offset="0.55" stopColor={spec.edge} stopOpacity="0" />
-              <Stop offset="1" stopColor={spec.edge} stopOpacity={aged ? 0.95 : 0.5} />
+              <Stop offset="1" stopColor={spec.edge} stopOpacity={aged ? 0.6 : 0.45} />
             </RadialGradient>
             <RadialGradient id="light" cx="0" cy="0" r="1.2">
               <Stop offset="0" stopColor="#FFF8E8" stopOpacity="0.35" />
@@ -79,6 +81,8 @@ function PaperSheetImpl({
           {grid.map((g, i) => (
             <Line key={i} {...g} stroke={spec.rule} strokeWidth={0.7} />
           ))}
+          {/* candlelight: paper stays paper, just a little dimmer and warmer */}
+          {candle && <Rect x="0" y="0" width={w} height={h} fill="#3A2208" fillOpacity={0.14} />}
           {spec.id === 'aged' && <Circle cx={w * 0.82} cy={h * 0.2} r={18} fill="#B08850" fillOpacity={0.08} />}
         </Svg>
       )}

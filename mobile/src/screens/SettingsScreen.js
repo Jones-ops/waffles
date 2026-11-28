@@ -1,10 +1,13 @@
 import { useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useQueryClient } from '@tanstack/react-query';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WoodDesk, ScreenHeader, PaperSheet, BrassButton, BrassToggle, RuledInput, SpotifyMark } from '../components';
 import { colors, fonts } from '../theme/tokens';
-import { signOut, updateProfile } from '../lib/api';
+import { deleteAccount, listCorrespondences, signOut, updateProfile } from '../lib/api';
+import { exportCorrespondenceBook } from '../lib/exportBook';
+import { keys } from '../lib/queryClient';
+import { haptics } from '../lib/haptics';
 import { registerForPush, unregisterPush } from '../lib/push';
 import { supabase } from '../lib/supabase';
 import { connectSpotify, disconnectSpotify, remoteSupported, useSpotify } from '../lib/spotifyRemote';
@@ -12,10 +15,13 @@ import { useAuth } from '../store/auth';
 import { usePrefs } from '../store/prefs';
 import { toast } from '../store/toast';
 
-/**
- * Settings: profile, Spotify, songs, sign out. Sounds, haptics, reduced motion,
- * notifications, export and account deletion arrive in later steps.
- */
+const THEMES = [
+  { id: 'system', label: 'System' },
+  { id: 'day', label: 'Day' },
+  { id: 'candlelight', label: 'Candlelight' },
+];
+
+/** Settings: profile, music, notifications, feel, look, export, account. */
 export function SettingsScreen({ navigation }) {
   const insets = useSafeAreaInsets();
   const qc = useQueryClient();
@@ -23,8 +29,63 @@ export function SettingsScreen({ navigation }) {
   const profile = useAuth((s) => s.profile);
   const loadProfile = useAuth((s) => s.loadProfile);
   const spotify = useSpotify();
-  const autoplaySongs = usePrefs((p) => p.autoplaySongs);
-  const setPref = usePrefs((p) => p.setPref);
+  const prefs = usePrefs();
+  const { autoplaySongs, setPref } = prefs;
+  const desk = useQuery({ queryKey: keys.desk, queryFn: listCorrespondences });
+  const [exportingId, setExportingId] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+
+  // Sounds, haptics and calmer motion are device settings, mirrored to the profile.
+  const setFeel = (key, value) => {
+    setPref(key, value);
+    if (key === 'haptics' && value) haptics.click();
+    const mirror = { sounds: 'sounds', haptics: 'haptics', reduceMotion: 'reducedMotion' }[key];
+    if (mirror && user) {
+      updateProfile(user.id, { settings: { ...(profile?.settings || {}), [mirror]: value } }).then(loadProfile).catch(() => {});
+    }
+  };
+
+  const exportBook = async (id) => {
+    setExportingId(id);
+    try {
+      await exportCorrespondenceBook(id);
+    } catch (err) {
+      toast(err.message || 'Couldn’t make the book.', 'error');
+    } finally {
+      setExportingId(null);
+    }
+  };
+
+  const confirmDelete = () =>
+    Alert.alert(
+      'Delete your account?',
+      'Your profile, drafts and Spotify connection are removed, and you leave every correspondence. The other person keeps the letters you sent them. This can’t be undone.',
+      [
+        { text: 'Keep my account', style: 'cancel' },
+        {
+          text: 'Continue',
+          style: 'destructive',
+          onPress: () =>
+            Alert.alert('Are you sure?', 'Last chance: delete your Waffles account for good?', [
+              { text: 'Cancel', style: 'cancel' },
+              { text: 'Delete account', style: 'destructive', onPress: reallyDelete },
+            ]),
+        },
+      ]
+    );
+
+  const reallyDelete = async () => {
+    setDeleting(true);
+    try {
+      await deleteAccount();
+      await disconnectSpotify();
+      await signOut();
+      qc.clear();
+    } catch (err) {
+      setDeleting(false);
+      toast(err.message, 'error');
+    }
+  };
   const [name, setName] = useState(profile?.name || '');
   const [saving, setSaving] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
@@ -137,7 +198,70 @@ export function SettingsScreen({ navigation }) {
           </View>
         </PaperSheet>
 
+        <PaperSheet paper="cream" style={[styles.sheet, styles.gap]}>
+          <View style={styles.inner}>
+            <Text style={styles.heading}>Sounds & feel</Text>
+            <BrassToggle value={prefs.sounds} onValueChange={(v) => setFeel('sounds', v)} label="Soft sounds (paper, wax, stamps)" />
+            <View style={styles.toggle}>
+              <BrassToggle value={prefs.haptics} onValueChange={(v) => setFeel('haptics', v)} label="Haptics" />
+            </View>
+            <View style={styles.toggle}>
+              <BrassToggle value={prefs.reduceMotion} onValueChange={(v) => setFeel('reduceMotion', v)} label="Calmer motion (simple fades, no page curl)" />
+            </View>
+            <Text style={styles.small}>Calmer motion is also used automatically when your phone’s Reduce Motion setting is on.</Text>
+          </View>
+        </PaperSheet>
+
+        <PaperSheet paper="cream" style={[styles.sheet, styles.gap]}>
+          <View style={styles.inner}>
+            <Text style={styles.heading}>Look</Text>
+            <View style={styles.segment} accessibilityRole="radiogroup">
+              {THEMES.map((t) => {
+                const selected = prefs.theme === t.id;
+                return (
+                  <Pressable
+                    key={t.id}
+                    onPress={() => {
+                      haptics.click();
+                      setPref('theme', t.id);
+                    }}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected }}
+                    style={[styles.segmentItem, selected && styles.segmentSelected]}
+                  >
+                    <Text style={[styles.segmentText, selected && styles.segmentTextSelected]}>{t.label}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            <Text style={styles.small}>Candlelight darkens the desk and lights it with a warm candle. System follows your phone’s dark mode.</Text>
+          </View>
+        </PaperSheet>
+
+        <PaperSheet paper="lined" style={[styles.sheet, styles.gap]}>
+          <View style={styles.inner}>
+            <Text style={styles.heading}>Your letters</Text>
+            <Text style={styles.body}>Export a correspondence as a PDF book to keep offline. Disappearing letters are never included.</Text>
+            {(desk.data || []).map((c) => (
+              <View key={c.id} style={styles.exportRow}>
+                <Text style={[styles.body, styles.flex]} numberOfLines={1}>
+                  {c.partner?.name || 'Waiting for a correspondent'}
+                </Text>
+                <BrassButton
+                  title="Export book"
+                  size="sm"
+                  onPress={() => exportBook(c.id)}
+                  loading={exportingId === c.id}
+                  disabled={Boolean(exportingId) || !c.lastLetterAt}
+                  accessibilityLabel={`Export letters with ${c.partner?.name || 'this correspondent'} as a PDF book`}
+                />
+              </View>
+            ))}
+          </View>
+        </PaperSheet>
+
         <BrassButton title="Log out" variant="leather" onPress={logOut} loading={signingOut} style={styles.logout} />
+        <BrassButton title="Delete account" variant="leather" size="sm" onPress={confirmDelete} loading={deleting} style={styles.delete} />
       </ScrollView>
     </WoodDesk>
   );
@@ -156,4 +280,12 @@ const styles = StyleSheet.create({
   save: { marginTop: 16, alignSelf: 'flex-start' },
   toggle: { marginTop: 20 },
   logout: { marginTop: 28 },
+  delete: { marginTop: 14, alignSelf: 'center' },
+  small: { marginTop: 12, fontFamily: fonts.bodyItalic, fontSize: 13, lineHeight: 19, color: colors.textOnPaperMuted },
+  segment: { flexDirection: 'row', borderRadius: 10, overflow: 'hidden', borderWidth: 1, borderColor: colors.brassShadow },
+  segmentItem: { flex: 1, paddingVertical: 10, alignItems: 'center', backgroundColor: colors.paperAged },
+  segmentSelected: { backgroundColor: colors.walnut },
+  segmentText: { fontFamily: fonts.body, fontSize: 14, color: colors.textOnPaper },
+  segmentTextSelected: { fontFamily: fonts.bodyBold, color: colors.textOnWood },
+  exportRow: { flexDirection: 'row', alignItems: 'center', marginTop: 12 },
 });

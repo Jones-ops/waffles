@@ -15,6 +15,7 @@ import { WaxShards } from './Props';
 import { WaxSeal } from '../WaxSeal';
 import { colors, fonts, springs } from '../../theme/tokens';
 import { haptics } from '../../lib/haptics';
+import { playSound } from '../../lib/sounds';
 
 const T = {
   crack: 520,
@@ -89,7 +90,9 @@ export function LetterOpening({ renderPage, paperWidth, pageHeight, paperColor, 
       setTimeout(() => {
         setBroken(true);
         haptics.medium();
+        playSound('crack');
       }, T.crack),
+      setTimeout(() => playSound('rustle'), T.slideOut),
       setTimeout(() => haptics.light(), T.unfoldTop + 400),
       setTimeout(() => haptics.light(), T.unfoldBottom + 400),
       setTimeout(finish, T.done),

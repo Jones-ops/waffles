@@ -64,6 +64,17 @@ export async function signIn({ email, password }) {
   if (error) throw authError(error);
 }
 
+/** Permanently delete the signed-in account (via the delete-account Edge Function). */
+export async function deleteAccount() {
+  let result;
+  try {
+    result = await supabase.functions.invoke('delete-account', { body: { confirm: 'DELETE' } });
+  } catch (err) {
+    throw toAppError(err);
+  }
+  if (result.error) throw new AppError('Couldn’t delete your account. Please try again.', 'delete_failed');
+}
+
 export async function signOut() {
   await supabase.auth.signOut();
 }
@@ -119,6 +130,7 @@ export function sendLetter({
   photo = null,
   delivery = 'instant',
   lifespan = { mode: 'forever' },
+  clientId = null,
 }) {
   return rpc('send_letter', {
     p_correspondence_id: correspondenceId,
@@ -133,6 +145,7 @@ export function sendLetter({
     p_delivery: delivery,
     p_lifespan_mode: lifespan.mode,
     p_lifespan_days: lifespan.mode === 'fadeAfter' ? lifespan.days : null,
+    p_client_id: clientId,
   });
 }
 

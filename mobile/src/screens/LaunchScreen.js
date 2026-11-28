@@ -1,6 +1,12 @@
 import { useEffect } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+  withDelay,
+  withTiming,
+} from 'react-native-reanimated';
+import { useReducedMotion } from '../lib/motion';
 import { WoodDesk, OrbitLoader } from '../components';
 import { colors, fonts } from '../theme/tokens';
 

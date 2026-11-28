@@ -9,6 +9,7 @@ import { colors, fonts, shadows } from '../theme/tokens';
 import { listCorrespondences } from '../lib/api';
 import { keys } from '../lib/queryClient';
 import { haptics } from '../lib/haptics';
+import { playSound } from '../lib/sounds';
 import { useAuth } from '../store/auth';
 import { usePendingJoin, usePendingLetter } from '../store/pending';
 import { registerForPush, syncTimezone } from '../lib/push';
@@ -25,6 +26,7 @@ function Drawer({ item, onPress }) {
     <Pressable
       onPress={() => {
         haptics.medium(); // wooden "thunk"
+        playSound('drawer');
         onPress();
       }}
       accessibilityRole="button"

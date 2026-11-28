@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import * as Crypto from 'expo-crypto';
 import {
   Alert,
   KeyboardAvoidingView,
@@ -38,6 +39,7 @@ import { useDraft } from '../lib/drafts';
 import { sendLetter } from '../lib/api';
 import { pickPhoto, removePhoto, uploadPhoto } from '../lib/photos';
 import { keys } from '../lib/queryClient';
+import { enqueue } from '../lib/outbox';
 import { haptics } from '../lib/haptics';
 import { useAuth } from '../store/auth';
 import { toast } from '../store/toast';
@@ -55,7 +57,9 @@ export function ComposerScreen({ route, navigation }) {
   const profile = useAuth((s) => s.profile);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
-  const [sealing, setSealing] = useState(null); // null | 'sending' | 'sent'
+  const [sealing, setSealing] = useState(null); // null | 'sending' | 'sent' | 'queued'
+  // One id per letter: a retry (or the offline outbox) can never post it twice.
+  const clientId = useRef(Crypto.randomUUID());
   const [upload, setUpload] = useState(null); // { localUri } while a photo uploads
   const [crateOpen, setCrateOpen] = useState(false);
   const [postageOpen, setPostageOpen] = useState(false);
@@ -93,6 +97,7 @@ export function ComposerScreen({ route, navigation }) {
         music: draft.music,
         delivery: draft.delivery,
         lifespan: draft.lifespan,
+        clientId: clientId.current,
       }),
     onMutate: () => setSealing('sending'),
     onSuccess: async () => {
@@ -101,10 +106,30 @@ export function ComposerScreen({ route, navigation }) {
       qc.invalidateQueries({ queryKey: keys.desk });
       setSealing('sent'); // the animation finishes, then we leave
     },
-    onError: (err) => {
+    onError: async (err) => {
+      if (err.code === 'offline') {
+        // No connection: seal it anyway and keep it in the outbox until we're back online.
+        await enqueue({
+          clientId: clientId.current,
+          correspondenceId,
+          partnerName,
+          letter: {
+            content: draft.content,
+            style: draft.style,
+            replyToId: draft.replyToId,
+            photo: draft.photo,
+            music: draft.music,
+            delivery: draft.delivery,
+            lifespan: draft.lifespan,
+          },
+        });
+        await discard();
+        setSealing('queued');
+        return;
+      }
       setSealing(null);
       haptics.error();
-      toast(err.code === 'offline' ? `${err.message} Your draft is saved.` : err.message, 'error', 4500);
+      toast(err.message, 'error', 4500);
     },
   });
 
@@ -194,7 +219,7 @@ export function ComposerScreen({ route, navigation }) {
                   value={draft.content.greeting}
                   onChangeText={(greeting) => update({ content: { greeting } })}
                   placeholder="Dear …,"
-                  placeholderTextColor="rgba(43,33,24,0.3)"
+                  placeholderTextColor="rgba(43, 33, 24, 0.7)"
                   style={[styles.input, textStyle, draft.photo || upload ? styles.makeRoom : null]}
                   allowFontScaling={false}
                   cursorColor={ink}
@@ -207,7 +232,7 @@ export function ComposerScreen({ route, navigation }) {
                   value={draft.content.body}
                   onChangeText={(body) => update({ content: { body } })}
                   placeholder="Write your letter here…"
-                  placeholderTextColor="rgba(43,33,24,0.3)"
+                  placeholderTextColor="rgba(43, 33, 24, 0.7)"
                   multiline
                   scrollEnabled={false}
                   textAlignVertical="top"
@@ -224,7 +249,7 @@ export function ComposerScreen({ route, navigation }) {
                   value={draft.content.closing}
                   onChangeText={(closing) => update({ content: { closing } })}
                   placeholder="With love,"
-                  placeholderTextColor="rgba(43,33,24,0.3)"
+                  placeholderTextColor="rgba(43, 33, 24, 0.7)"
                   style={[styles.input, textStyle, styles.right]}
                   allowFontScaling={false}
                   cursorColor={ink}
@@ -236,7 +261,7 @@ export function ComposerScreen({ route, navigation }) {
                   value={draft.content.signature}
                   onChangeText={(signature) => update({ content: { signature } })}
                   placeholder="Your name"
-                  placeholderTextColor="rgba(43,33,24,0.3)"
+                  placeholderTextColor="rgba(43, 33, 24, 0.7)"
                   style={[
                     styles.input,
                     textStyle,
@@ -357,7 +382,11 @@ export function ComposerScreen({ route, navigation }) {
           startTop={insets.top + 70}
           topInset={insets.top}
           onDone={() => {
-            toast(sentMessage, 'success', 2600);
+            toast(
+              sealing === 'queued' ? 'Sealed. It will be posted as soon as you’re back online ✉️' : sentMessage,
+              sealing === 'queued' ? 'info' : 'success',
+              3200
+            );
             navigation.goBack();
           }}
         />

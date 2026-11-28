@@ -109,7 +109,7 @@ export function PairingScreen({ route, navigation }) {
                   value={code}
                   onChangeText={(t) => setCode(t.toUpperCase().replace(CODE_CHARS, '').slice(0, 6))}
                   placeholder="ABC234"
-                  placeholderTextColor="rgba(31, 42, 68, 0.25)"
+                  placeholderTextColor="rgba(31, 42, 68, 0.6)"
                   autoCapitalize="characters"
                   autoCorrect={false}
                   autoComplete="off"

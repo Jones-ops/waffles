@@ -49,8 +49,20 @@ With reduced motion on, the opening and sealing animations become fades, and pag
 - **Burning:** either person can burn a letter, which deletes it, unless it was kept. It burns in from the edges with an ember rim.
 - **Photo cleanup:** photos from faded or burned letters, and photos left in abandoned drafts after 3 days, are removed by the `cleanup-photos` Edge Function. The scheduled job calls it with a secret kept in Supabase Vault.
 
-**Next:**
-5. Sounds, haptics settings, candlelight dark mode, PDF export, offline send queue, accessibility and performance pass
+**Built: Polish (step 5)**
+- **Sounds:** soft effects for paper rustle, wax crack, stamp thud, drawer slide and mail-slot drop. They're off by default, synthesized by `tools/sounds` (110 KB total), and respect the silent switch.
+- **Settings:** toggles for sounds, haptics and calmer motion. Calmer motion also follows the OS Reduce Motion setting, and applies to every animation, including the page curl. All three are mirrored to the profile's settings.
+- **Candlelight theme:** the desk darkens, a warm candle glow rises from below, and paper stays paper-coloured but dimmed. Settings → Look offers System (follows the phone's dark mode), Day or Candlelight.
+- **Export:** a single letter can be shared as an image of the page or saved as a PDF. A whole correspondence can be exported as a PDF book with a cover, from the mailbox's ⋯ menu or from Settings. The PDF embeds the same handwriting fonts, paper, ink and seeded word wobble as the app. Disappearing letters are never exported.
+- **Offline outbox:** a letter sealed without a connection still goes through the Seal & Send animation and waits on the phone. It's posted when the connection or the app comes back, and the mailbox shows letters waiting. Each letter carries a client ID, so a retry can never post it twice. If the server refuses it, it goes back into the drafts.
+- **Delete account:** behind a two-step confirmation, using the `delete-account` Edge Function. The other person keeps the letters they received.
+- **New-letter arrival:** with a mailbox open, the arriving envelope drops through a brass mail slot and bounces onto the stack. Scheduled letters released by the job are announced too, not just instant ones.
+- **Pull to refresh:** pull down the brass postbox lever beside the search box. It springs back, and screen readers can activate it directly.
+- **Contrast:** every text/background pair checks at WCAG AA (4.5:1). The checks run against the lightest wood grain under the lamp and against candlelight. To get there the day-mode desk is slightly darker, muted text is stronger, and placeholders are 70% ink.
+
+**Not done:**
+- **Ink-bleed on each typed word:** the composer uses the system text field so selection, autocorrect, dictation and screen readers keep working. A per-word animation would mean replacing it with a custom text renderer, which I judged worse for writing. Text still appears live in the chosen handwriting.
+- **Performance pass on a real mid-range Android phone:** this still needs doing. The heavy animations run on the UI thread (Reanimated and Gesture Handler), but they haven't been profiled on hardware.
 
 Read-once and fading letters can already be stored and are displayed with a black seal and ⏳ badge, but they don't disappear yet. That arrives in step 4. The app currently sends every letter as "keep forever, deliver instantly".
 
@@ -127,17 +139,20 @@ Then start Metro with `npx expo start --dev-client`.
 
 **Try it with two people.** Sign in as Ada on one device and Ben on another; a letter sent by one arrives live in the other's mailbox. Or create a fresh account, tap "Start a correspondence", and share the code.
 
-### 3. Textures
+### 3. Textures and sounds
 
 The surface textures are generated, not downloaded, so there's no licensing to track. To regenerate them after editing `tools/textures/generate.mjs`:
 ```bash
 cd tools/textures && npm install && npm run build   # writes mobile/assets/textures/*.webp
 ```
 
+The sound effects are synthesized too, with no dependencies. To regenerate them: `node tools/sounds/generate.mjs`, which writes `mobile/assets/sounds/*.wav`.
+
 ### 4. Tests
 
 ```bash
 cd supabase/tests/pglite && npm install && npm test   # schema, RLS and functions in Postgres (PGlite, no Docker)
+node --test supabase/functions/_shared/                # Edge Function logic (Spotify, cleanup, account deletion)
 cd mobile && npm test                                  # handwriting layout and pagination
 ```
 
@@ -160,6 +175,7 @@ npx supabase secrets set --env-file supabase/functions/.env --project-ref <proje
 npx supabase functions deploy spotify-search --project-ref <project-ref>
 npx supabase functions deploy spotify-token --project-ref <project-ref> --no-verify-jwt
 npx supabase functions deploy cleanup-photos --project-ref <project-ref> --no-verify-jwt
+npx supabase functions deploy delete-account --project-ref <project-ref>
 ```
 
 `CRON_SECRET` in that `.env` must match the Vault secret `waffles_cron_secret`. The database's scheduled job sends that secret to `cleanup-photos`, along with a second Vault secret, `waffles_functions_url` (`https://<project-ref>.supabase.co/functions/v1`). To set both on a new project, run this in the SQL editor:

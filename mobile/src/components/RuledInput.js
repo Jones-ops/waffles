@@ -10,7 +10,7 @@ export const RuledInput = forwardRef(function RuledInput({ label, error, style, 
       {label ? <Text style={styles.label}>{label}</Text> : null}
       <TextInput
         ref={ref}
-        placeholderTextColor="rgba(43, 33, 24, 0.38)"
+        placeholderTextColor="rgba(43, 33, 24, 0.7)"
         cursorColor={colors.inkNavy}
         selectionColor={colors.inkNavy}
         accessibilityLabel={label}

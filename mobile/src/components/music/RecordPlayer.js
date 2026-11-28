@@ -6,12 +6,12 @@ import Animated, {
   Easing,
   cancelAnimation,
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   withRepeat,
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
+import { useReducedMotion } from '../../lib/motion';
 import Svg, { Circle, Defs, Line, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { Texture } from '../Texture';
 import { OrbitLoader } from '../OrbitLoader';

@@ -11,7 +11,7 @@ const VARIANTS = {
     face: ['#EED9A6', colors.brassHighlight, colors.brass, '#94733F'],
     pressed: ['#B9975F', colors.brass, '#94733F', '#7D6236'],
     border: colors.brassShadow,
-    text: '#3A2414',
+    text: '#2A1A0E',
     loader: colors.walnutDark,
   },
   leather: {

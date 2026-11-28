@@ -522,3 +522,45 @@ test('photo cleanup: server-only functions, pinged when secrets exist', async ()
   assert.equal(call.url, 'https://proj.supabase.co/functions/v1/cleanup-photos');
   assert.equal(call.headers['x-cron-secret'], 's3cret');
 });
+
+// ---- Step 5: idempotent sending, export ----------------------------------------
+
+test('outbox retries never post a letter twice', async () => {
+  const vic = await newUser('Vic', 'vic@example.com');
+  const wen = await newUser('Wen', 'wen@example.com');
+  const cid = await pair(vic, wen);
+  const clientId = (await db.query(`select gen_random_uuid()::text as u`)).rows[0].u;
+  const send = () =>
+    rpc(vic, `public.send_letter($1, 'Hi,', 'written on a train', '', '', '{}', null, null, null, 'instant', 'forever', null, $2)`, [cid, clientId]);
+
+  const first = await send();
+  const retry = await send();
+  assert.equal(retry.id, first.id);
+  assert.equal(retry.duplicate, true);
+  assert.equal((await rpc(wen, `public.list_letters($1)`, [cid])).letters.length, 1);
+  assert.equal((await pushes(first.id)).length <= 1, true);
+
+  // Someone else reusing the same client id gets their own letter
+  const other = await rpc(wen, `public.send_letter($1, '', 'reply', '', '', '{}', null, null, null, 'instant', 'forever', null, $2)`, [cid, clientId]);
+  assert.notEqual(other.id, first.id);
+});
+
+test('export: forever letters only, oldest first, members only', async () => {
+  const xan = await newUser('Xan', 'xan@example.com');
+  const yul = await newUser('Yul', 'yul@example.com');
+  const zed = await newUser('Zed', 'zed@example.com');
+  const cid = await pair(xan, yul);
+  const a = await sendWith(xan, cid, { body: 'first' });
+  await sendWith(yul, cid, { body: 'secret', mode: 'readOnce' });
+  await sendWith(yul, cid, { body: 'later', delivery: 'hour' });
+  const b = await sendWith(yul, cid, { body: 'second' });
+  const faded = await sendWith(xan, cid, { body: 'fades', mode: 'fadeAfter', days: 1 });
+  await db.query(`select public.fade_letter($1)`, [faded.id]);
+
+  const book = await rpc(xan, `public.export_correspondence($1)`, [cid]);
+  assert.equal(book.me, 'Xan');
+  assert.equal(book.partner, 'Yul');
+  assert.deepEqual(book.letters.map((l) => l.id), [a.id, b.id]);
+  assert.equal(book.letters[1].body, 'second');
+  await rejects(rpc(zed, `public.export_correspondence($1)`, [cid]), /isn’t in your desk/);
+});

@@ -4,12 +4,12 @@ import Animated, {
   Easing,
   cancelAnimation,
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   withRepeat,
   withSequence,
   withTiming,
 } from 'react-native-reanimated';
+import { useReducedMotion } from '../lib/motion';
 import Svg, { Circle, G } from 'react-native-svg';
 import { colors, fonts } from '../theme/tokens';
 

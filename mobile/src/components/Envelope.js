@@ -183,7 +183,7 @@ const styles = StyleSheet.create({
   faded: { opacity: 0.6 },
   nameCol: { maxWidth: '70%' },
   name: { fontFamily: 'Caveat', fontSize: 26, color: colors.inkNavy },
-  arrives: { fontFamily: 'Lora-Italic', fontSize: 12, color: '#3E2A1A' },
+  arrives: { fontFamily: 'Lora-Italic', fontSize: 12, color: '#2A1C10' },
   nameUnread: { color: '#121A2E' },
   badges: { flexDirection: 'row' },
   badge: {

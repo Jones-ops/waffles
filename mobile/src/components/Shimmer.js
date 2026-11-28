@@ -5,11 +5,11 @@ import Animated, {
   Easing,
   cancelAnimation,
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   withRepeat,
   withTiming,
 } from 'react-native-reanimated';
+import { useReducedMotion } from '../lib/motion';
 
 /**
  * A soft warm light sweeping diagonally across its parent (1.4 s loop),

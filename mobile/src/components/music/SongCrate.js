@@ -140,7 +140,7 @@ export function SongCrate({ visible, onClose, onPick, initial }) {
               value={text}
               onChangeText={setText}
               placeholder="Song or artist…"
-              placeholderTextColor="rgba(43, 33, 24, 0.45)"
+              placeholderTextColor="rgba(43, 33, 24, 0.7)"
               style={styles.search}
               autoFocus
               autoCorrect={false}

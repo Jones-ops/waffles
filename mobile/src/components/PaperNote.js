@@ -2,12 +2,12 @@ import { useEffect } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   withSequence,
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
+import { useReducedMotion } from '../lib/motion';
 import Svg, { Path } from 'react-native-svg';
 import { colors, fonts, shadows } from '../theme/tokens';
 import { BrassButton } from './BrassButton';

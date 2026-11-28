@@ -4,13 +4,13 @@ import Animated, {
   Easing,
   runOnJS,
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   withDelay,
   withSequence,
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
+import { useReducedMotion } from '../../lib/motion';
 import { EnvelopeBack, EnvelopeFront, flapHeightFor } from './EnvelopeLayers';
 import { TriFold } from './TriFold';
 import { BrassStamp, Postmark, PostboxSlot, WaxDrop } from './Props';
@@ -19,6 +19,7 @@ import { OrbitLoader } from '../OrbitLoader';
 import { WoodDesk } from '../WoodDesk';
 import { colors, springs } from '../../theme/tokens';
 import { haptics } from '../../lib/haptics';
+import { playSound } from '../../lib/sounds';
 
 const T = {
   foldBottom: 150,
@@ -109,11 +110,13 @@ export function SealAndSend({ renderPage, paperWidth, pageHeight, paperColor, se
     slot.value = withDelay(T.postmark, withTiming(1, { duration: 300 }));
 
     const timers = [
+      setTimeout(() => playSound('rustle'), T.foldBottom),
       setTimeout(() => haptics.light(), T.foldBottom + 380),
       setTimeout(() => haptics.light(), T.foldTop + 380),
       setTimeout(() => haptics.light(), T.closeFlap + 420),
       setTimeout(() => {
         haptics.heavy();
+        playSound('thud');
         setSealed(true);
       }, T.stampHit),
       setTimeout(() => haptics.medium(), T.postmark + 150),
@@ -125,10 +128,12 @@ export function SealAndSend({ renderPage, paperWidth, pageHeight, paperColor, se
 
   // Fly into the postbox once the server has the letter.
   useEffect(() => {
-    if (!ready || status !== 'sent' || flown.current || !stage) return;
+    // 'queued' = posted to the phone's outbox while offline; it still goes in the postbox.
+    if (!ready || (status !== 'sent' && status !== 'queued') || flown.current || !stage) return;
     flown.current = true;
     const done = () => {
       haptics.success();
+      playSound('mailDrop');
       onDone();
     };
     if (reduceMotion) {
@@ -212,7 +217,7 @@ export function SealAndSend({ renderPage, paperWidth, pageHeight, paperColor, se
               </>
             )}
 
-            {ready && status !== 'sent' && (
+            {ready && status === 'sending' && (
               <OrbitLoader size="medium" color={colors.brassHighlight} caption="Posting…" captionColor={colors.textOnWoodMuted} style={styles.loader} />
             )}
           </>

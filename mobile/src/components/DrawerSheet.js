@@ -5,13 +5,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, {
   runOnJS,
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
+import { useReducedMotion } from '../lib/motion';
 import { colors, fonts, springs } from '../theme/tokens';
 import { haptics } from '../lib/haptics';
+import { playSound } from '../lib/sounds';
 import { Texture } from './Texture';
 
 /** Bottom sheet that slides out like a wooden drawer with a brass handle. */
@@ -27,6 +28,7 @@ export function DrawerSheet({ visible, onClose, title, children, maxHeightRatio 
     if (visible) {
       setMounted(true);
       haptics.light();
+      playSound('drawer');
       backdrop.value = withTiming(1, { duration: 200 });
       y.value = reduceMotion ? withTiming(0, { duration: 200 }) : withSpring(0, springs.gentle);
     } else if (mounted) {

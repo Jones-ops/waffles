@@ -3,7 +3,13 @@ import { Alert, StyleSheet, Text, TextInput, View } from 'react-native';
 import { FlashList } from '@shopify/flash-list';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
+import { useReducedMotion } from '../lib/motion';
 import {
   WoodDesk,
   ScreenHeader,
@@ -22,6 +28,11 @@ import { leaveCorrespondence, listCorrespondences, listLetters, setLetterFavorit
 import { keys } from '../lib/queryClient';
 import { haptics } from '../lib/haptics';
 import { toast } from '../store/toast';
+import { onLetterArrived } from '../lib/realtime';
+import { useOutbox } from '../lib/outbox';
+import { exportCorrespondenceBook } from '../lib/exportBook';
+import { MailSlotDrop } from '../components/MailSlotDrop';
+import { PostboxLever } from '../components/PostboxLever';
 
 const FILTERS = [
   { id: 'all', label: 'All' },
@@ -47,6 +58,15 @@ export function MailboxScreen({ route, navigation }) {
   const [filter, setFilter] = useState('all');
   const [search, setSearch] = useState('');
   const query = useDebounced(search.trim(), 350);
+  const [drops, setDrops] = useState(0);
+  const queued = useOutbox((s) => s.items.filter((i) => i.correspondenceId === correspondenceId).length);
+  const [exporting, setExporting] = useState(false);
+
+  // A letter arriving while this mailbox is open drops through the mail slot.
+  useEffect(
+    () => onLetterArrived((e) => e.correspondenceId === correspondenceId && setDrops((n) => n + 1)),
+    [correspondenceId]
+  );
 
   // The desk entry gives partner name, invite code and closed state.
   const desk = useQuery({ queryKey: keys.desk, queryFn: listCorrespondences });
@@ -103,6 +123,30 @@ export function MailboxScreen({ route, navigation }) {
     onError: (err) => toast(err.message, 'error'),
   });
 
+  const refresh = () => {
+    letters.refetch();
+    desk.refetch();
+  };
+
+  const exportBook = async () => {
+    setExporting(true);
+    toast('Binding your letters into a book…', 'info', 2500);
+    try {
+      await exportCorrespondenceBook(correspondenceId);
+    } catch (err) {
+      toast(err.message || 'Couldn’t make the book.', 'error');
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const openMenu = () =>
+    Alert.alert(partnerName ? `Letters with ${partnerName}` : 'This correspondence', undefined, [
+      { text: 'Export as a book (PDF)', onPress: exportBook },
+      ...(corr && !corr.closed ? [{ text: 'Leave correspondence', style: 'destructive', onPress: confirmLeave }] : []),
+      { text: 'Cancel', style: 'cancel' },
+    ]);
+
   const confirmLeave = () =>
     Alert.alert(
       'Leave this correspondence?',
@@ -154,7 +198,7 @@ export function MailboxScreen({ route, navigation }) {
         title={partnerName || 'Mailbox'}
         subtitle={corr?.closed ? 'This correspondence is closed' : 'Your letters'}
         onBack={() => navigation.goBack()}
-        right={corr && !corr.closed ? <BrassKnob label="Leave correspondence" glyph="⋯" onPress={confirmLeave} /> : null}
+        right={<BrassKnob label={exporting ? 'Making the book…' : 'More: export or leave'} glyph="⋯" onPress={openMenu} />}
       />
       <LeatherTabs tabs={FILTERS} value={filter} onChange={setFilter} />
       <Animated.View style={[styles.tray, drawerStyle]}>
@@ -163,7 +207,7 @@ export function MailboxScreen({ route, navigation }) {
             value={search}
             onChangeText={setSearch}
             placeholder="Search your letters…"
-            placeholderTextColor="rgba(43, 33, 24, 0.45)"
+            placeholderTextColor="rgba(43, 33, 24, 0.7)"
             style={styles.search}
             cursorColor={colors.inkNavy}
             selectionColor={colors.inkNavy}
@@ -171,7 +215,14 @@ export function MailboxScreen({ route, navigation }) {
             returnKeyType="search"
             clearButtonMode="while-editing"
           />
+          <PostboxLever onPull={refresh} busy={letters.isRefetching} />
         </View>
+        {queued > 0 && (
+          <Text style={styles.queued} accessibilityLiveRegion="polite">
+            ✉ {queued === 1 ? 'A letter is' : `${queued} letters are`} waiting to be posted when you’re back online.
+          </Text>
+        )}
+        <MailSlotDrop trigger={drops} />
         <FlashList
           data={letters.isPending || letters.isError ? [] : items}
           keyExtractor={(l) => l.id}
@@ -214,8 +265,9 @@ const styles = StyleSheet.create({
     borderBottomWidth: 0,
     borderColor: '#2A1A0E',
   },
-  searchRow: { paddingHorizontal: 14, paddingTop: 12 },
+  searchRow: { flexDirection: 'row', alignItems: 'center', paddingLeft: 14, paddingRight: 6, paddingTop: 12 },
   search: {
+    flex: 1,
     backgroundColor: colors.paperAged,
     borderRadius: 4,
     paddingHorizontal: 14,
@@ -227,5 +279,6 @@ const styles = StyleSheet.create({
   waiting: { paddingTop: 24, paddingHorizontal: 24, alignItems: 'center' },
   waitingText: { marginTop: 20, fontFamily: fonts.bodyItalic, fontSize: 15, color: colors.textOnWoodMuted, textAlign: 'center' },
   more: { paddingVertical: 20 },
+  queued: { marginHorizontal: 14, marginTop: 10, fontFamily: fonts.bodyItalic, fontSize: 13, color: colors.brassHighlight },
   fab: { position: 'absolute', left: 40, right: 40 },
 });

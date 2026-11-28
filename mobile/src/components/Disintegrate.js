@@ -6,14 +6,15 @@ import Animated, {
   runOnJS,
   useAnimatedProps,
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   withDelay,
   withTiming,
 } from 'react-native-reanimated';
+import { useReducedMotion } from '../lib/motion';
 import Svg, { Path } from 'react-native-svg';
 import { colors } from '../theme/tokens';
 import { mulberry32 } from '../lib/handwriting';
+import { playSound } from '../lib/sounds';
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
 
@@ -83,6 +84,7 @@ function Dust({ size, onDone, children }) {
   }, [size]);
 
   useEffect(() => {
+    playSound('rustle');
     t.value = withTiming(1, { duration: DUST_MS, easing: Easing.out(Easing.quad) }, (f) => f && runOnJS(onDone)());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
