@@ -25,6 +25,8 @@ import {
   OrbitLoader,
   Polaroid,
   SealAndSend,
+  SongCard,
+  SongCrate,
   useLetterPages,
 } from '../components';
 import { colors, fonts } from '../theme/tokens';
@@ -52,6 +54,7 @@ export function ComposerScreen({ route, navigation }) {
   const [previewOpen, setPreviewOpen] = useState(false);
   const [sealing, setSealing] = useState(null); // null | 'sending' | 'sent'
   const [upload, setUpload] = useState(null); // { localUri } while a photo uploads
+  const [crateOpen, setCrateOpen] = useState(false);
 
   const { draft, update, flush, discard } = useDraft({
     correspondenceId,
@@ -83,6 +86,7 @@ export function ComposerScreen({ route, navigation }) {
         style: draft.style,
         replyToId: draft.replyToId,
         photo: draft.photo,
+        music: draft.music,
       }),
     onMutate: () => setSealing('sending'),
     onSuccess: async () => {
@@ -247,6 +251,11 @@ export function ComposerScreen({ route, navigation }) {
               </View>
             )}
           </View>
+          {draft.music ? (
+            <SongCard music={draft.music} onChange={() => setCrateOpen(true)} onRemove={() => update({ music: null })} />
+          ) : (
+            <BrassButton title="Add a song" icon="🎵" variant="leather" size="sm" onPress={() => setCrateOpen(true)} style={styles.addSong} />
+          )}
           <Text style={styles.meta}>
             {pages.length === 1 ? 'Fits on one page' : `About ${pages.length} pages`} · Draft saved automatically
           </Text>
@@ -272,6 +281,16 @@ export function ComposerScreen({ route, navigation }) {
           />
         </View>
       </KeyboardAvoidingView>
+
+      <SongCrate
+        visible={crateOpen}
+        initial={draft.music}
+        onClose={() => setCrateOpen(false)}
+        onPick={(music) => {
+          update({ music });
+          setCrateOpen(false);
+        }}
+      />
 
       <StationeryDrawer visible={drawerOpen} onClose={() => setDrawerOpen(false)} value={style} onChange={(patch) => update({ style: patch })} />
 
@@ -326,6 +345,7 @@ const styles = StyleSheet.create({
   right: { textAlign: 'right' },
   photo: { position: 'absolute', top: -14, right: -6 },
   previewPhoto: { alignItems: 'flex-end', paddingRight: 24, marginBottom: -36, zIndex: 3 },
+  addSong: { marginTop: 16 },
   meta: { marginTop: 14, fontFamily: fonts.bodyItalic, fontSize: 13, color: colors.textOnWoodMuted },
   bar: {
     flexDirection: 'row',

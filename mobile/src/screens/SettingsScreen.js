@@ -2,16 +2,18 @@ import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { WoodDesk, ScreenHeader, PaperSheet, BrassButton, RuledInput } from '../components';
+import { WoodDesk, ScreenHeader, PaperSheet, BrassButton, BrassToggle, RuledInput, SpotifyMark } from '../components';
 import { colors, fonts } from '../theme/tokens';
 import { signOut } from '../lib/api';
 import { supabase } from '../lib/supabase';
+import { connectSpotify, disconnectSpotify, remoteSupported, useSpotify } from '../lib/spotifyRemote';
 import { useAuth } from '../store/auth';
+import { usePrefs } from '../store/prefs';
 import { toast } from '../store/toast';
 
 /**
- * MVP settings: your name and signing out. Sounds, haptics, reduced motion,
- * notifications, Spotify, export and account deletion arrive in later steps.
+ * Settings: profile, Spotify, songs, sign out. Sounds, haptics, reduced motion,
+ * notifications, export and account deletion arrive in later steps.
  */
 export function SettingsScreen({ navigation }) {
   const insets = useSafeAreaInsets();
@@ -19,9 +21,13 @@ export function SettingsScreen({ navigation }) {
   const user = useAuth((s) => s.user);
   const profile = useAuth((s) => s.profile);
   const loadProfile = useAuth((s) => s.loadProfile);
+  const spotify = useSpotify();
+  const autoplaySongs = usePrefs((p) => p.autoplaySongs);
+  const setPref = usePrefs((p) => p.setPref);
   const [name, setName] = useState(profile?.name || '');
   const [saving, setSaving] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const [connecting, setConnecting] = useState(false);
 
   const saveName = async () => {
     const trimmed = name.trim();
@@ -38,11 +44,34 @@ export function SettingsScreen({ navigation }) {
     toast('Name updated', 'success', 1800);
   };
 
+  const connect = async () => {
+    setConnecting(true);
+    try {
+      const result = await connectSpotify();
+      if (result) {
+        toast(result.premium === false ? 'Connected. Full songs need Premium; others play as previews.' : 'Spotify connected', 'success');
+      }
+    } catch (err) {
+      toast(err.message, 'error');
+    } finally {
+      setConnecting(false);
+    }
+  };
+
   const logOut = async () => {
     setSigningOut(true);
+    await disconnectSpotify();
     await signOut();
     qc.clear();
   };
+
+  const connected = spotify.status === 'connected';
+  const supported = remoteSupported();
+  let spotifyText;
+  if (!supported) spotifyText = 'Songs play as Spotify previews. Full-song playback needs this build to be set up with a Spotify Client ID.';
+  else if (!connected) spotifyText = 'Connect Spotify to play the full song in letters (Spotify Premium and the Spotify app). Otherwise songs play as previews.';
+  else if (spotify.premium === false) spotifyText = `Connected${spotify.displayName ? ` as ${spotify.displayName}` : ''}. Your account isn’t Premium, so songs play as previews.`;
+  else spotifyText = `Connected${spotify.displayName ? ` as ${spotify.displayName}` : ''}. Songs play in full through the Spotify app.`;
 
   return (
     <WoodDesk>
@@ -63,6 +92,26 @@ export function SettingsScreen({ navigation }) {
             />
           </View>
         </PaperSheet>
+
+        <PaperSheet paper="lined" style={[styles.sheet, styles.gap]}>
+          <View style={styles.inner}>
+            <View style={styles.row}>
+              <Text style={[styles.heading, styles.flex]}>Music</Text>
+              <SpotifyMark size={18} labelColor={colors.textOnPaper} />
+            </View>
+            <Text style={styles.body}>{spotifyText}</Text>
+            {supported &&
+              (connected ? (
+                <BrassButton title="Disconnect Spotify" variant="leather" size="sm" onPress={disconnectSpotify} style={styles.save} />
+              ) : (
+                <BrassButton title="Connect Spotify" size="sm" onPress={connect} loading={connecting} style={styles.save} />
+              ))}
+            <View style={styles.toggle}>
+              <BrassToggle value={autoplaySongs} onValueChange={(v) => setPref('autoplaySongs', v)} label="Play songs when a letter opens" />
+            </View>
+          </View>
+        </PaperSheet>
+
         <BrassButton title="Log out" variant="leather" onPress={logOut} loading={signingOut} style={styles.logout} />
       </ScrollView>
     </WoodDesk>
@@ -72,9 +121,14 @@ export function SettingsScreen({ navigation }) {
 const styles = StyleSheet.create({
   content: { padding: 20 },
   sheet: { width: '100%' },
+  gap: { marginTop: 20 },
   inner: { padding: 24 },
-  heading: { fontFamily: fonts.heading, fontSize: 20, color: colors.textOnPaper, marginBottom: 16 },
+  row: { flexDirection: 'row', alignItems: 'center' },
+  flex: { flex: 1 },
+  heading: { fontFamily: fonts.heading, fontSize: 20, color: colors.textOnPaper, marginBottom: 12 },
+  body: { fontFamily: fonts.body, fontSize: 15, lineHeight: 22, color: colors.textOnPaper },
   email: { fontFamily: fonts.bodyItalic, fontSize: 14, color: colors.textOnPaperMuted },
   save: { marginTop: 16, alignSelf: 'flex-start' },
+  toggle: { marginTop: 20 },
   logout: { marginTop: 28 },
 });

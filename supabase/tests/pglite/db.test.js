@@ -312,3 +312,35 @@ test('photos: members-only storage, sender-only uploads, attach on send', async 
   await as(hal, `insert into public.drafts (correspondence_id, user_id, content, photo) values ($1, $2, '{}', $3)`, [cid, hal, photo(`${cid}/${hal}/${await uuid()}.jpg`)]);
   await rejects(as(hal, `update public.drafts set photo = '{"path":"x"}' where user_id = $1`, [hal]), /check constraint/);
 });
+
+test('music: metadata only, album art only from Spotify’s CDN', async () => {
+  const kay = await newUser('Kay', 'kay@example.com');
+  const lee = await newUser('Lee', 'lee@example.com');
+  const { id: cid, inviteCode } = await rpc(kay, `public.create_correspondence()`);
+  await rpc(lee, `public.join_correspondence($1)`, [inviteCode]);
+  const send = (music) => rpc(kay, `public.send_letter($1, '', 'listen', '', '', '{}', $2)`, [cid, JSON.stringify(music)]);
+  const base = {
+    spotifyTrackId: '4uLU6hMCjMI75M1A2tKUQC',
+    spotifyUri: 'spotify:track:4uLU6hMCjMI75M1A2tKUQC',
+    title: 'Never Gonna Give You Up',
+    artist: 'Rick Astley',
+    albumArtUrl: 'https://i.scdn.co/image/ab67616d00001e02baf89eb11ec7c657805d2da0',
+    durationMs: 213573,
+    startAtMs: 43000,
+    loop: true,
+  };
+
+  const sent = await send(base);
+  assert.equal(sent.hasMusic, true);
+  assert.equal(sent.music.startAtMs, 43000);
+  assert.equal((await rpc(lee, `public.list_letters($1, 'music')`, [cid])).letters.length, 1);
+
+  await send({ ...base, albumArtUrl: null });
+  await rejects(send({ ...base, albumArtUrl: 'https://evil.example/pixel.gif' }), /song/);
+  await rejects(send({ ...base, albumArtUrl: 'https://i.scdn.co/image/../../x' }), /song/);
+  await rejects(send({ ...base, startAtMs: 300000 }), /song/);
+  await rejects(send({ ...base, startAtMs: -1 }), /song/);
+  await rejects(send({ ...base, spotifyUri: 'spotify:track:somethingElse1' }), /song/);
+  await rejects(send({ ...base, title: 'x'.repeat(301) }), /song/);
+  await rejects(send({ ...base, loop: 'yes' }), /song/);
+});

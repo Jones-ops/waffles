@@ -14,11 +14,12 @@ function normalize(draft) {
     style: { ...DEFAULT_STYLE, ...(draft?.style || {}) },
     replyToId: draft?.replyToId ?? draft?.reply_to_id ?? null,
     photo: draft?.photo ?? null,
+    music: draft?.music ?? null,
     updatedAt: draft?.updatedAt ?? draft?.updated_at ?? null,
   };
 }
 
-const isEmpty = (d) => !d.content.body.trim() && !d.content.greeting.trim() && !d.content.closing.trim() && !d.photo;
+const isEmpty = (d) => !d.content.body.trim() && !d.content.greeting.trim() && !d.content.closing.trim() && !d.photo && !d.music;
 
 /**
  * Draft state for the composer.

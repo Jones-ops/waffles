@@ -1,5 +1,4 @@
 // Waffles component library.
-// Arriving in a later build step: RecordPlayer (step 3).
 export { BrassButton } from './BrassButton';
 export { BrassToggle } from './BrassToggle';
 export { DrawerSheet } from './DrawerSheet';
@@ -17,6 +16,10 @@ export { PaperSheet } from './PaperSheet';
 export { Polaroid } from './Polaroid';
 export { LetterOpening } from './envelope/LetterOpening';
 export { SealAndSend } from './envelope/SealAndSend';
+export { RecordPlayer } from './music/RecordPlayer';
+export { SongCard } from './music/SongCard';
+export { SongCrate } from './music/SongCrate';
+export { SpotifyMark } from './music/SpotifyMark';
 export { ReplyClip } from './ReplyClip';
 export { RuledInput } from './RuledInput';
 export { BrassKnob, ScreenHeader } from './ScreenHeader';

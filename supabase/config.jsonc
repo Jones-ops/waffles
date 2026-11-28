@@ -449,6 +449,15 @@
     }
   },
 
+  // Edge Functions. spotify-search requires a signed-in user (default).
+  // spotify-token is called by the Spotify SDK itself during sign-in, which
+  // can't send a Supabase JWT, so JWT verification is off for it.
+  "functions": {
+    "spotify-token": {
+      "verify_jwt": false
+    }
+  },
+
   "edge_runtime": {
     "enabled": true,
     // Supported request policies: `oneshot`, `per_worker`.

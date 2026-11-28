@@ -28,8 +28,17 @@ Product spec: [SPEC.md](SPEC.md). The backend is Supabase instead of the spec's 
 
 With reduced motion on, the opening and sealing animations become fades, and pages swipe instead of curling.
 
+**Built: Spotify (step 3)**
+- **Record crate:** "Add a song 🎵" in the composer opens a search through the `spotify-search` Edge Function. It uses Spotify's Client Credentials, with the app token cached on the server, so the client secret never ships in the app. Results show as album sleeves with skeleton loading.
+- **Start point and loop:** a song's detail drawer has a preview player, a start-time slider with a "start where it's playing" shortcut, and a loop toggle. Letters store only metadata, never audio.
+- **Turntable in the reader:** the album art is the label, it spins at 33⅓ rpm, and the tonearm drops on play and lifts on pause. Music starts once the letter has opened and stops when you leave it. A setting in Settings turns auto-play off.
+- **Full songs:** with Premium, the Spotify app and Spotify connected in Settings, the full track plays through the Spotify app via App Remote (`@wwdrew/expo-spotify-sdk`), from the chosen start and looping if asked. Sign-in uses the `spotify-token` Edge Function as its token swap server.
+- **Everyone else:** Spotify's Embed player plays a 30-second preview, or the full song if the reader is signed in to Spotify on the web. An "Open Spotify" link deep-links to the track.
+- **Album art:** the database only accepts art from Spotify's image CDN, so a letter can't make the reader's phone load an arbitrary URL.
+
+**Limits:** neither Spotify API offers volume control, so music starts right after the letter opens rather than fading in, and auto-play can be turned off instead. Previews are fixed 30-second clips, so a start point later than the clip only applies to full playback.
+
 **Next:**
-3. Spotify: search through an Edge Function, the record player, App Remote playback with the Embed fallback
 4. Scheduled delivery with pg_cron, push notifications, read-once and fading letters, screenshot blocking
 5. Sounds, haptics settings, candlelight dark mode, PDF export, offline send queue, accessibility and performance pass
 
@@ -124,14 +133,27 @@ cd mobile && npm test                                  # handwriting layout and 
 
 The database tests run the real migration and seed against Postgres compiled to WebAssembly. A small stand-in plays the part of Supabase's `auth` schema and roles. The tests act as different signed-in users to check the visibility rules and every function.
 
-## Spotify Developer Dashboard (for step 3)
+## Spotify setup
 
-Create an app at developer.spotify.com/dashboard:
+**1. Register the app** at developer.spotify.com/dashboard. Tick "Web API", "iOS" and "Android" under the APIs used, then fill in:
 - **Redirect URI:** `waffles://spotify-callback`
 - **Android package:** `com.waffles.app`. For the SHA-1 fingerprint of your signing key, run `npx eas-cli credentials` (EAS builds) or `./gradlew signingReport` in `android/` (local builds).
 - **iOS bundle ID:** `com.waffles.app`
 
-The client secret will live only in Supabase (`npx supabase secrets set SPOTIFY_CLIENT_SECRET=…`) for the search Edge Function, and never in the app.
+In development mode, Spotify only lets accounts you add under "Users Management" sign in. Add both of your accounts there.
+
+**2. Deploy the Edge Functions** with their secrets. The client secret lives only here.
+```bash
+npx supabase login                                   # once; opens the browser
+cp supabase/functions/.env.example supabase/functions/.env   # fill in client ID and secret
+npx supabase secrets set --env-file supabase/functions/.env --project-ref <project-ref>
+npx supabase functions deploy spotify-search --project-ref <project-ref>
+npx supabase functions deploy spotify-token --project-ref <project-ref> --no-verify-jwt
+```
+
+**3. Give the app the Client ID** (it's public). Set `EXPO_PUBLIC_SPOTIFY_CLIENT_ID` in `mobile/.env`, then make a new development build. Without it, songs still work as embed previews.
+
+**Tests:** `node --test supabase/functions/_shared/` runs the Edge Function logic against a mocked Spotify. It covers token caching, retry, validation, and that only the swap server ever sees the secret.
 
 Change `com.waffles.app` in [mobile/app.json](mobile/app.json) to an ID you own before your first store build.
 
@@ -154,12 +176,14 @@ mobile/
   src/components/             BrassButton, PaperSheet, Envelope, WaxSeal, OrbitLoader, PageCurl,
                               SkeletonEnvelope, SkeletonLetter, DrawerSheet, Polaroid, …
   src/components/envelope/    TriFold, envelope layers, LetterOpening, SealAndSend
+  src/components/music/       RecordPlayer, SongCrate, SongCard, SpotifyEmbed, SpotifyMark
   src/screens/                Launch, Welcome, Auth, Desk, Pairing, Mailbox, Reader, Composer, Settings
   src/lib/                    supabase client, api, drafts autosave, realtime, handwriting layout
   src/theme/                  design tokens, fonts, stationery catalogue
   assets/icon-src/            editable SVG sources for the app icon
 tools/textures/              procedural texture generator (sharp)
 supabase/
+  functions/                  spotify-search, spotify-token (Edge Functions) + shared logic and tests
   migrations/                 schema, RLS policies, functions, photo storage
   seed.sql                    demo users and letters
   tests/pglite/               database tests

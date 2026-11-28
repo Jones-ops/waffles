@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useIsFocused } from '@react-navigation/native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, {
@@ -24,22 +25,16 @@ import {
   WaxSeal,
   PaperNote,
   Polaroid,
+  RecordPlayer,
   useLetterPages,
 } from '../components';
+import { usePrefs } from '../store/prefs';
 import { colors, fonts, springs } from '../theme/tokens';
 import { paperFor } from '../theme/stationery';
 import { getLetter, markLetterRead, setLetterFavorite, setLetterKept } from '../lib/api';
 import { keys } from '../lib/queryClient';
 import { haptics } from '../lib/haptics';
 import { toast } from '../store/toast';
-
-async function openInSpotify(trackId) {
-  try {
-    await Linking.openURL(`spotify:track:${trackId}`);
-  } catch {
-    await Linking.openURL(`https://open.spotify.com/track/${trackId}`);
-  }
-}
 
 /** Optimistic on/off toggle for a per-person mark (favourite, keep). */
 function useLetterToggle(letterId, fn, field, onSettled) {
@@ -101,6 +96,8 @@ function ReaderContent({ letter, correspondenceId, navigation }) {
   const qc = useQueryClient();
   const reduceMotion = useReducedMotion();
   const { pages, metrics, paperWidth } = useLetterPages(letter);
+  const focused = useIsFocused();
+  const autoplaySongs = usePrefs((p) => p.autoplaySongs);
 
   // Decide once, from the state the letter was in when it arrived:
   // unread → the full envelope opening; already read → a quick seal-pop.
@@ -184,17 +181,13 @@ function ReaderContent({ letter, correspondenceId, navigation }) {
           )}
 
           {letter.music && (
-            <View style={styles.song} accessible accessibilityLabel={`Song attached: ${letter.music.title} by ${letter.music.artist}`}>
-              <Text style={styles.songIcon}>🎵</Text>
-              <View style={styles.songText}>
-                <Text style={styles.songTitle} numberOfLines={1}>
-                  {letter.music.title}
-                </Text>
-                <Text style={styles.songArtist} numberOfLines={1}>
-                  {letter.music.artist}
-                </Text>
-              </View>
-              <BrassButton title="Open in Spotify" size="sm" onPress={() => openInSpotify(letter.music.spotifyTrackId)} />
+            <View style={styles.player}>
+              <RecordPlayer
+                music={letter.music}
+                width={paperWidth}
+                active={focused && phase !== 'opening'}
+                autoPlay={autoplaySongs}
+              />
             </View>
           )}
 
@@ -266,19 +259,7 @@ const styles = StyleSheet.create({
   sealOverlay: { position: 'absolute', top: 120, left: 0, right: 0, alignItems: 'center', zIndex: 5 },
   photo: { alignItems: 'flex-end', paddingRight: 24, marginBottom: -40, marginTop: 4, zIndex: 3, elevation: 10 },
   fadeNote: { textAlign: 'center', marginTop: 12, fontFamily: fonts.bodyItalic, fontSize: 14, color: colors.textOnWoodMuted },
-  song: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginHorizontal: 16,
-    marginTop: 16,
-    padding: 12,
-    borderRadius: 8,
-    backgroundColor: 'rgba(20, 12, 6, 0.55)',
-  },
-  songIcon: { fontSize: 22, marginRight: 10 },
-  songText: { flex: 1, marginRight: 10 },
-  songTitle: { fontFamily: fonts.bodyBold, fontSize: 15, color: colors.textOnWood },
-  songArtist: { fontFamily: fonts.bodyItalic, fontSize: 13, color: colors.textOnWoodMuted },
+  player: { alignItems: 'center', marginTop: 20 },
   actions: { paddingHorizontal: 24, marginTop: 20 },
   action: { marginBottom: 12 },
   row: { flexDirection: 'row', justifyContent: 'center' },

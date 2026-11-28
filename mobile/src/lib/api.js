@@ -134,7 +134,7 @@ export async function fetchDraft(correspondenceId, userId) {
   return rows[0] || null;
 }
 
-export function saveDraft({ correspondenceId, userId, content, style, replyToId, photo, updatedAt }) {
+export function saveDraft({ correspondenceId, userId, content, style, replyToId, photo, music, updatedAt }) {
   return table(
     supabase.from('drafts').upsert({
       correspondence_id: correspondenceId,
@@ -143,6 +143,7 @@ export function saveDraft({ correspondenceId, userId, content, style, replyToId,
       style,
       reply_to_id: replyToId || null,
       photo: photo ? { path: photo.path, width: photo.width, height: photo.height } : null,
+      music: music || null,
       updated_at: updatedAt,
     })
   );
